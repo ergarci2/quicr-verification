@@ -1,0 +1,90 @@
+diff --git a/test/fabric_integration.cc b/test/fabric_integration.cc
+index b26cd35..cfb417e 100644
+--- a/test/fabric_integration.cc
++++ b/test/fabric_integration.cc
+@@ -25,6 +25,7 @@
+ #include <openssl/pem.h>
+ #include <openssl/x509.h>
+
++#include <algorithm>
+ #include <atomic>
+ #include <chrono>
+ #include <condition_variable>
+@@ -980,6 +981,14 @@ namespace {
+             return cv_.wait_for(lock, timeout, [&] { return closed_; });
+         }
+
++        bool WaitBytes(std::string_view payload, std::chrono::milliseconds timeout)
++        {
++            std::unique_lock lock(mu_);
++            return cv_.wait_for(lock, timeout, [&] {
++                return std::search(received_.begin(), received_.end(), payload.begin(), payload.end()) != received_.end();
++            });
++        }
++
+         uint64_t PeerError()
+         {
+             std::lock_guard lock(mu_);
+@@ -2152,6 +2161,62 @@ TEST_CASE("A withdrawn subscribe stays withdrawn when a raw peer reconnects and
+     CHECK(publisher.HasSubscribers(id));
+ }
+
++TEST_CASE("A received node withdrawal moves fresh streams to the already connected alternate")
++{
++    const TestIdentity identity;
++    Relay publisher("edge-pub", NodeType::kEdge, {}, identity);
++    auto preferred_node = RawNodeInfo("preferred-via");
++    preferred_node.type = NodeType::kVia;
++    auto alternate_node = RawNodeInfo("alternate-via");
++    alternate_node.type = NodeType::kVia;
++    RawDialer preferred(identity, publisher.port(), Connect(PeerMode::kBoth, preferred_node).Serialize(), kAlpn);
++    RawDialer alternate(identity, publisher.port(), Connect(PeerMode::kBoth, alternate_node).Serialize(), kAlpn);
++    REQUIRE(publisher.WaitConnectedTo(preferred_node.contact, PeerOrigin::kAccepted, kWait));
++    REQUIRE(publisher.WaitConnectedTo(alternate_node.contact, PeerOrigin::kAccepted, kWait));
++
++    const auto subscriber = RawNodeInfo("remote-subscriber");
++    auto preferred_route = subscriber;
++    preferred_route.path = { { preferred_node.id, 1, 100 } };
++    auto alternate_route = subscriber;
++    alternate_route.path = { { alternate_node.id, 1, 1000 } };
++    auto sync_control = [&](RawDialer& peer, const NodeInfo& next_hop, std::string_view marker) {
++        const auto name = MakeTrack("sync", marker);
++        AnnounceInfo announce;
++        announce.track = { next_hop.id, NameSpace(name.name_space), name.name, IdOf(name).hash, name.scope_id };
++        peer.SendControl(announce.Serialize(true));
++        REQUIRE(publisher.WaitTrack(name, kWait));
++    };
++
++    alternate.SendControl(alternate_route.Serialize(true));
++    sync_control(alternate, alternate_node, "alternate-route-ready");
++    preferred.SendControl(preferred_route.Serialize(true));
++
++    const auto track = MakeTrack("edge-pub", "live", 17);
++    const auto id = IdOf(track);
++    publisher.Publish(track, Bytes("object"));
++    SubscribeInfo subscription;
++    subscription.track = { subscriber.id, NameSpace(track.name_space), track.name, id.hash, track.scope_id };
++    subscription.details.track_hash = TrackHash(track);
++    subscription.details.seq = 1;
++    subscription.details.forward = 1;
++    preferred.SendControl(subscription.Serialize(true, false, false));
++    REQUIRE(publisher.WaitSubscribeTracks(preferred_node.contact, 1, kWait));
++    REQUIRE_EQ(publisher.SubscribeTracks(alternate_node.contact), 0);
++
++    publisher.Send(id, DataType::kNewStream, 1, Bytes("payload-before-withdrawal"));
++    REQUIRE(preferred.control.WaitBytes("payload-before-withdrawal", kWait));
++    publisher.EndGroup(id, 1);
++
++    preferred.SendControl(preferred_route.Serialize(true, true));
++    sync_control(preferred, preferred_node, "withdrawal-processed");
++    REQUIRE(publisher.HasIdentifiedPeer(preferred_node.contact));
++    REQUIRE(publisher.HasIdentifiedPeer(alternate_node.contact));
++
++    publisher.Send(id, DataType::kNewStream, 2, Bytes("payload-after-withdrawal"));
++    CHECK(alternate.control.WaitBytes("payload-after-withdrawal", std::chrono::seconds(2)));
++    CHECK_FALSE(preferred.control.WaitBytes("payload-after-withdrawal", std::chrono::seconds(1)));
++}
++
+ TEST_CASE("Data from a session the engine no longer holds is dropped")
+ {
+     // Teardown removes a session from the maps while its packet thread can still deliver data.

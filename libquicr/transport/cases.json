@@ -1,0 +1,15 @@
+[
+  {
+    "name": "stream-send-guard-control",
+    "module": "StreamSend.qnt",
+    "config": "StreamSendGuardControl.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "stream-send-source-zero-capacity",
+    "module": "StreamSend.qnt",
+    "config": "StreamSendSource.cfg",
+    "expect": "violation",
+    "invariant": "NoPrematureRetirement"
+  }
+]

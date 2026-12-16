@@ -1,0 +1,38 @@
+[
+  {
+    "name": "fragmented_receive",
+    "module": "LengthPrefixedReceive.qnt",
+    "config": "Fragmented.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "nonminimal_prefix",
+    "module": "LengthPrefixedReceive.qnt",
+    "config": "NonminimalPrefix.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "eager_header_pop",
+    "module": "LengthPrefixedReceive.qnt",
+    "config": "EagerHeaderPop.cfg",
+    "expect": "violation",
+    "invariant": "NoEarlyConsumption"
+  },
+  {
+    "name": "small_length",
+    "module": "LengthOverflow.qnt",
+    "config": "SmallLength.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "wrapped_length",
+    "module": "LengthOverflow.qnt",
+    "config": "WrappedLength.cfg",
+    "expect": "violation",
+    "invariant": "NoTruncatedAcceptance"
+  },
+  {"name": "wrapped-length-guarded", "module": "LengthOverflow.qnt", "config": "WrappedLengthGuarded.cfg", "expect": "pass"},
+  {"name": "control-frame-admission-guarded", "module": "ControlFrameAdmission.qnt", "config": "ControlFrameAdmissionGuarded.cfg", "expect": "pass"},
+  {"name": "control-frame-admission-dispatch-control", "module": "ControlFrameAdmission.qnt", "config": "ControlFrameAdmissionDispatchControl.cfg", "expect": "violation", "invariant": "NoIllegalDispatch"},
+  {"name": "control-frame-admission-unbounded-receive-control", "module": "ControlFrameAdmission.qnt", "config": "ControlFrameAdmissionUnboundedReceiveControl.cfg", "expect": "violation", "invariant": "BoundedReceiveStorage"}
+]

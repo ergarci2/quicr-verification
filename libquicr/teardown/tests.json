@@ -1,0 +1,5 @@
+[
+  {"module": "WebTransportShutdownTest.qnt", "name": "connectFinDrainsPendingReceiveTest"},
+  {"module": "WebTransportShutdownTest.qnt", "name": "connectResetDrainsPendingReceiveTest"},
+  {"module": "WebTransportWireShutdownTest.qnt", "name": "isolatedDataResetKeepsSessionUsableTest"}
+]

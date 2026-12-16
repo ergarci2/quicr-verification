@@ -1,0 +1,15 @@
+[
+  {
+    "name": "receive_notification",
+    "module": "ReceiveNotification.qnt",
+    "config": "ReceiveNotification.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "close_without_deferral",
+    "module": "ReceiveNotification.qnt",
+    "config": "CloseWithoutDeferral.cfg",
+    "expect": "violation",
+    "invariant": "CloseAfterData"
+  }
+]

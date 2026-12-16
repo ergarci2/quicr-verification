@@ -1,0 +1,102 @@
+[
+  {
+    "name": "namespace-publication-source",
+    "module": "NamespaceForwarding.qnt",
+    "config": "NamespacePublication.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "namespace-discovery-source",
+    "module": "NamespaceForwarding.qnt",
+    "config": "NamespaceDiscovery.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "namespace-existing-stream-old-control",
+    "module": "NamespaceForwarding.qnt",
+    "config": "NamespaceExistingStreamControl.cfg",
+    "expect": "violation",
+    "invariant": "NoAutomaticForward"
+  },
+  {
+    "name": "namespace-unmatched-control",
+    "module": "NamespaceForwarding.qnt",
+    "config": "NamespaceUnmatchedControl.cfg",
+    "expect": "violation",
+    "invariant": "MatchingSuffixes"
+  },
+  {
+    "name": "namespace-multi-match",
+    "module": "NamespaceNotifications.qnt",
+    "config": "NamespaceMultiMatch.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "tracks-response-source",
+    "module": "SubscribeTracksResponse.qnt",
+    "config": "TracksResponseSource.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "tracks-response-wrong-message-old-control",
+    "module": "SubscribeTracksResponse.qnt",
+    "config": "TracksResponseWrongMessageControl.cfg",
+    "expect": "violation",
+    "invariant": "NoPublishNamespaceOnTracksResponse"
+  },
+  {
+    "name": "tracks-response-application-fanout",
+    "module": "SubscribeTracksResponse.qnt",
+    "config": "TracksResponseApplicationFanout.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "tracks-response-no-fanout",
+    "module": "SubscribeTracksResponse.qnt",
+    "config": "TracksResponseNoFanout.cfg",
+    "expect": "violation",
+    "invariant": "MatchingTracksPublished"
+  },
+  {
+    "name": "registry-single-source",
+    "module": "PublisherRegistry.qnt",
+    "config": "RegistrySingleSource.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "registry-multi-source",
+    "module": "PublisherRegistry.qnt",
+    "config": "RegistryMultiSource.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "registry-last-unbind",
+    "module": "PublisherRegistry.qnt",
+    "config": "RegistryLastUnbind.cfg",
+    "expect": "violation",
+    "invariant": "PublishDoneUnreachable"
+  },
+  {
+    "name": "registry-premature-done-control",
+    "module": "PublisherRegistry.qnt",
+    "config": "RegistryPrematureDoneControl.cfg",
+    "expect": "violation",
+    "invariant": "NoPrematurePublishDone"
+  },
+  {
+    "name": "registry-stream-count-source",
+    "module": "PublisherRegistry.qnt",
+    "config": "RegistryStreamCountSource.cfg",
+    "expect": "violation",
+    "invariant": "ReportedStreamCountExact"
+  },
+  {
+    "name": "registry-stream-count-proposal",
+    "module": "PublisherRegistry.qnt",
+    "config": "RegistryStreamCountProposal.cfg",
+    "expect": "pass"
+  },
+  {"name": "namespace-fanout-lifecycle-last-publisher", "module": "NamespaceFanoutLifecycle.qnt", "config": "NamespaceFanoutLifecycleLastPublisher.cfg", "expect": "pass"},
+  {"name": "namespace-fanout-lifecycle-early-withdrawal-control", "module": "NamespaceFanoutLifecycle.qnt", "config": "NamespaceFanoutLifecycleEarlyWithdrawalControl.cfg", "expect": "violation", "invariant": "LastPublisherWithdrawsNamespace"},
+  {"name": "namespace-fanout-lifecycle-stale-subscriber-control", "module": "NamespaceFanoutLifecycle.qnt", "config": "NamespaceFanoutLifecycleStaleSubscriberControl.cfg", "expect": "violation", "invariant": "OnlyLiveMatchingSubscribersReceive"}
+]

@@ -1,0 +1,86 @@
+[
+  {
+    "name": "interleaved-streams",
+    "module": "SubgroupStreams.qnt",
+    "config": "InterleavedStreams.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "shared-cursor",
+    "module": "SubgroupStreams.qnt",
+    "config": "SharedCursor.cfg",
+    "expect": "violation",
+    "invariant": "RoundTripObjectIds"
+  },
+  {
+    "name": "repeated-object",
+    "module": "SubgroupStreams.qnt",
+    "config": "RepeatedObject.cfg",
+    "expect": "violation",
+    "invariant": "RoundTripObjectIds"
+  },
+  {
+    "name": "reset-receive-race",
+    "module": "SubgroupStreams.qnt",
+    "config": "ResetReceiveRace.cfg",
+    "expect": "violation",
+    "invariant": "NoReceiveDuringQueuedReset"
+  },
+  {
+    "name": "explicit-header",
+    "module": "SubgroupHeaderModes.qnt",
+    "config": "ExplicitHeader.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "zero-header",
+    "module": "SubgroupHeaderModes.qnt",
+    "config": "ZeroHeader.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "first-object-header",
+    "module": "SubgroupHeaderModes.qnt",
+    "config": "FirstObjectHeader.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "mismatched-first-object",
+    "module": "SubgroupHeaderModes.qnt",
+    "config": "MismatchedFirstObject.cfg",
+    "expect": "violation",
+    "invariant": "PublisherReceiverAgree"
+  },
+  {
+    "name": "mismatched-zero",
+    "module": "SubgroupHeaderModes.qnt",
+    "config": "MismatchedZero.cfg",
+    "expect": "violation",
+    "invariant": "PublisherReceiverAgree"
+  },
+  {
+    "name": "changed-framing-rejected",
+    "module": "FramingModeGuard.qnt",
+    "config": "ChangedFramingRejected.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "same-framing-accepted",
+    "module": "FramingModeGuard.qnt",
+    "config": "SameFramingAccepted.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "omitted-framing-accepted",
+    "module": "FramingModeGuard.qnt",
+    "config": "OmittedFramingAccepted.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "changed-framing-unguarded-control",
+    "module": "FramingModeGuard.qnt",
+    "config": "ChangedFramingUnguarded.cfg",
+    "expect": "violation",
+    "invariant": "NoAcceptedFramingChange"
+  }
+]

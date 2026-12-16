@@ -1,0 +1,4 @@
+[
+  {"module": "BrowserSessionTest.qnt", "name": "cancelStopsDatagramDeliveryTest"},
+  {"module": "BrowserSessionTest.qnt", "name": "migrationRequiresResubscribeTest"}
+]

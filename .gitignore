@@ -1,0 +1,7 @@
+/.local/
+/_apalache-out/
+/results/
+**/states/
+__pycache__/
+/.venv/
+/.ruff_cache/

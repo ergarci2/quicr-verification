@@ -1,0 +1,8 @@
+[
+  {"name":"stream-inclusive-source","module":"MigrationDelivery.qnt","config":"StreamInclusiveSource.cfg","expect":"violation","invariant":"NoDuplicateCallback"},
+  {"name":"stream-next-control","module":"MigrationDelivery.qnt","config":"StreamNextControl.cfg","expect":"pass"},
+  {"name":"stream-gap-source","module":"MigrationDelivery.qnt","config":"StreamGapSource.cfg","expect":"violation","invariant":"NoGapWhenComplete"},
+  {"name":"late-old-source","module":"MigrationDelivery.qnt","config":"LateOldSource.cfg","expect":"violation","invariant":"NoDuplicateBeyondStart"},
+  {"name":"datagram-source","module":"MigrationDelivery.qnt","config":"DatagramSource.cfg","expect":"violation","invariant":"NoDuplicateCallback"},
+  {"name":"datagram-cursor","module":"MigrationDelivery.qnt","config":"DatagramCursor.cfg","expect":"pass"}
+]

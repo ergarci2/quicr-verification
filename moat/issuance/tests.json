@@ -1,0 +1,5 @@
+[
+  {"module": "RoomTokenPolicyTest.qnt", "name": "anonymousPublicRoomMintsPubSubTest"},
+  {"module": "RoomTokenPolicyTest.qnt", "name": "publisherCanRequestBothRolesTest"},
+  {"module": "RoomTokenPolicyTest.qnt", "name": "disjointRoleAndScopeMintSetupOnlyTest"}
+]

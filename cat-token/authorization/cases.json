@@ -1,0 +1,7 @@
+[
+  {"name": "scope-authorization-source", "module": "ScopeAuthorization.qnt", "config": "ScopeAuthorization.cfg", "expect": "pass"},
+  {"name": "merged-scopes-control", "module": "ScopeAuthorization.qnt", "config": "MergeScopesControl.cfg", "expect": "violation", "invariant": "OneScopeGrantsRequest"},
+  {"name": "missing-method-control", "module": "ScopeAuthorization.qnt", "config": "MissingMethodControl.cfg", "expect": "violation", "invariant": "RequiredMethodContext"},
+  {"name": "ignored-namespace-nil-control", "module": "ScopeAuthorization.qnt", "config": "IgnoreNamespaceNilControl.cfg", "expect": "violation", "invariant": "NilRequiresAbsentElement"},
+  {"name": "empty-track-prefix-control", "module": "ScopeAuthorization.qnt", "config": "EmptyTrackPrefixControl.cfg", "expect": "violation", "invariant": "EmptyPrefixDeniesTrack"}
+]

@@ -1,0 +1,13 @@
+{
+  "catapult": {
+    "repository": "https://github.com/Quicr/catapult",
+    "commit": "21b09d23f382dcb37af662ef6034cb3bf3825411"
+  },
+  "c4m": {
+    "published_draft": "draft-ietf-moq-c4m-02",
+    "url": "https://datatracker.ietf.org/doc/html/draft-ietf-moq-c4m-02",
+    "editor_repository": "https://github.com/moq-wg/CAT-4-MOQT",
+    "editor_commit": "55d8a2e8e6e111fd04def759eabc01c0b47c0767",
+    "referenced_moqt_draft": "draft-ietf-moq-transport-22"
+  }
+}

@@ -1,0 +1,4 @@
+[
+  {"module": "DeferredFetchReplyTest.qnt", "name": "fetchCompletionWhileCurrentTest"},
+  {"module": "DeferredFetchReplyTest.qnt", "name": "fetchErrorAfterCloseTest"}
+]

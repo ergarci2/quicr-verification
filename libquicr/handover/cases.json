@@ -1,0 +1,13 @@
+[
+  {"name":"session-wide-source","module":"Handover.qnt","config":"SessionWide.cfg","expect":"pass"},
+  {"name":"request-scoped-source","module":"Handover.qnt","config":"RequestScoped.cfg","expect":"pass"},
+  {"name":"early-bind-control","module":"Handover.qnt","config":"EarlyBindControl.cfg","expect":"violation","invariant":"NoPrematureBinding"},
+  {"name":"scope-leak-control","module":"Handover.qnt","config":"ScopeLeakControl.cfg","expect":"violation","invariant":"ScopedIsolation"},
+  {"name":"drop-rejected-control","module":"Handover.qnt","config":"DropRejectedControl.cfg","expect":"violation","invariant":"FailedRequestRetainsReadySource"},
+  {"name":"drop-pending-on-close-control","module":"Handover.qnt","config":"DropPendingOnCloseControl.cfg","expect":"violation","invariant":"PendingHandlerRetained"},
+  {"name": "handover-failure-guarded", "module": "HandoverFailure.qnt", "config": "HandoverFailureGuarded.cfg", "expect": "pass"},
+  {"name": "handover-failure-source-loss-before-setup", "module": "HandoverFailure.qnt", "config": "HandoverFailureSourceLossBeforeSetup.cfg", "expect": "violation", "invariant": "RetainIntentBeforeSetup"},
+  {"name": "handover-failure-stale-reply-control", "module": "HandoverFailure.qnt", "config": "HandoverFailureStaleReplyControl.cfg", "expect": "violation", "invariant": "OnlyCurrentCandidateRebinds"},
+  {"name": "handover-failure-publisher-replay-probe", "module": "HandoverFailure.qnt", "config": "HandoverFailurePublisherReplayProbe.cfg", "expect": "violation", "invariant": "NoDuplicateReplay"},
+  {"name": "handover-failure-publisher-gap-probe", "module": "HandoverFailure.qnt", "config": "HandoverFailurePublisherGapProbe.cfg", "expect": "violation", "invariant": "NoGapOnCompletedReplay"}
+]

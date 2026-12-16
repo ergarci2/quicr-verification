@@ -1,0 +1,6 @@
+[
+  {"module": "RelayFailoverTest.qnt", "name": "freshObjectsSwitchToViaTest"},
+  {"module": "RelayFailoverTest.qnt", "name": "routeLossAllowsSameSequenceReplayTest"},
+  {"module": "RelayFailoverTest.qnt", "name": "withdrawalBlocksOldSubscribeTest"},
+  {"module": "RelayFailoverTest.qnt", "name": "sameTrackNameDoesNotCrossScopesTest"}
+]

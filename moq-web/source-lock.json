@@ -1,0 +1,17 @@
+{
+  "moq-web": {
+    "repository": "https://github.com/Quicr/moq-web",
+    "commit": "942082e992946c6fde8f1396d1cecb19ac08c765",
+    "target_draft": "draft-ietf-moq-transport-18"
+  },
+  "interop_peer": {
+    "repository": "https://github.com/Quicr/libquicr",
+    "commit": "f625f685ac444ce0ea97b69115ad68988975610a",
+    "target_draft": "draft-ietf-moq-transport-18"
+  },
+  "wire_replay": {
+    "moqt_webtransport_protocol_requested": "moqt-18",
+    "webtransport_http3_reported_by_chrome": "draft-02",
+    "http_datagrams": "RFC 9297"
+  }
+}

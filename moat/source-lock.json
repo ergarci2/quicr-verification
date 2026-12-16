@@ -1,0 +1,26 @@
+{
+  "moat": {
+    "repository": "https://github.com/Quicr/moat",
+    "commit": "c549cabae0a54494d183575a0bf87e64fd64e643"
+  },
+  "cat-token": {
+    "registry": "crates.io",
+    "version": "0.3.0-alpha.2",
+    "checksum": "d1664c63aed1a082c5e0b2d8cd9d8100e160a6f55a0611a0608a89aa8a62649d"
+  },
+  "c4m_profiles": {
+    "c4m-01": {
+      "reference_draft": "draft-ietf-moq-c4m-01",
+      "referenced_moqt_draft": "draft-ietf-moq-transport-18",
+      "moqt_claim_label": 327,
+      "setup_action": 0
+    },
+    "c4m-02": {
+      "reference_draft": "draft-ietf-moq-c4m-02",
+      "referenced_moqt_draft": "draft-ietf-moq-transport-22",
+      "moqt_claim_label": -65537,
+      "moqt_reval_claim_label": -65538,
+      "setup_action": 1
+    }
+  }
+}

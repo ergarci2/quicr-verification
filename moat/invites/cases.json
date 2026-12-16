@@ -1,0 +1,28 @@
+[
+  {
+    "name": "InviteUseLimits",
+    "module": "InviteRedemption.qnt",
+    "config": "InviteUseLimits.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "InviteDuplicateJoinProbe",
+    "module": "InviteRedemption.qnt",
+    "config": "InviteDuplicateJoinProbe.cfg",
+    "expect": "violation",
+    "invariant": "OnlyNewMembersConsumeUse"
+  },
+  {
+    "name": "InviteConflictChecked",
+    "module": "InviteRedemption.qnt",
+    "config": "InviteConflictChecked.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "InvitePrecheckOnlyControl",
+    "module": "InviteRedemption.qnt",
+    "config": "InvitePrecheckOnlyControl.cfg",
+    "expect": "violation",
+    "invariant": "InviteUseLimitRespected"
+  }
+]

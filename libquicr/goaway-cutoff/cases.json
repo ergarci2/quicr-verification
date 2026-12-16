@@ -1,0 +1,16 @@
+[
+  {"name":"missing-request-id-source","module":"GoawayCutoff.qnt","config":"MissingRequestIdSource.cfg","expect":"violation","invariant":"ControlGoawayHasRequestId"},
+  {"name":"no-cutoff-source","module":"GoawayCutoff.qnt","config":"NoCutoffSource.cfg","expect":"violation","invariant":"RejectAllPostGoaway"},
+  {"name":"below-cutoff-source","module":"GoawayCutoff.qnt","config":"BelowCutoffSource.cfg","expect":"pass"},
+  {"name":"cutoff-range-source","module":"GoawayCutoff.qnt","config":"CutoffRangeSource.cfg","expect":"pass"},
+  {"name":"post-send-guard-control","module":"GoawayCutoff.qnt","config":"PostSendGuardControl.cfg","expect":"pass"},
+  {"name":"bad-parity-source","module":"GoawayCutoff.qnt","config":"BadParitySource.cfg","expect":"violation","invariant":"InvalidParityCloses"},
+  {"name":"bad-parity-migration-source","module":"GoawayCutoff.qnt","config":"BadParityMigrationSource.cfg","expect":"violation","invariant":"NoMigrationOnInvalidCutoff"},
+  {"name":"parity-guard-control","module":"GoawayCutoff.qnt","config":"ParityGuardControl.cfg","expect":"pass"},
+  {"name":"server-parity-guard-control","module":"GoawayCutoff.qnt","config":"ServerParityGuardControl.cfg","expect":"pass"},
+  {"name":"good-parity-source","module":"GoawayCutoff.qnt","config":"GoodParitySource.cfg","expect":"pass"},
+  {"name": "goaway-deadline-session-timer", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineSessionTimer.cfg", "expect": "pass"},
+  {"name": "goaway-deadline-request-timer", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineRequestTimer.cfg", "expect": "pass"},
+  {"name": "goaway-deadline-no-deadline", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineNoDeadline.cfg", "expect": "pass"},
+  {"name": "goaway-deadline-unowned-timer-probe", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineUnownedTimerProbe.cfg", "expect": "violation", "invariant": "DeadlineClosesOutstanding"}
+]

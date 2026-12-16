@@ -1,0 +1,22 @@
+[
+  {"name":"update-replies-deferred-source","module":"UpdateReplies.qnt","config":"RepliesDeferredSource.cfg","expect":"violation","invariant":"WireRepliesInRequestOrder"},
+  {"name":"update-replies-immediate","module":"UpdateReplies.qnt","config":"RepliesImmediate.cfg","expect":"pass"},
+  {"name":"update-replies-ordered-control","module":"UpdateReplies.qnt","config":"RepliesOrderedControl.cfg","expect":"pass"},
+  {"name":"update-replies-close","module":"UpdateReplies.qnt","config":"RepliesClose.cfg","expect":"pass"},
+  {"name":"forward-client-pause","module":"ForwardState.qnt","config":"ForwardClientPause.cfg","expect":"pass"},
+  {"name":"forward-client-pause-new-group-status","module":"ForwardState.qnt","config":"ForwardClientPauseNewGroupStatus.cfg","expect":"violation","invariant":"PausedStatus"},
+  {"name":"forward-client-pause-new-group-send","module":"ForwardState.qnt","config":"ForwardClientPauseNewGroupSend.cfg","expect":"violation","invariant":"NoPublishWhenForwardFalse"},
+  {"name":"forward-server-pause-new-group","module":"ForwardState.qnt","config":"ForwardServerPauseNewGroup.cfg","expect":"pass"},
+  {"name":"forward-client-omitted-forward-new-group-status","module":"ForwardState.qnt","config":"ForwardClientOmittedForwardNewGroupStatus.cfg","expect":"violation","invariant":"PausedStatus"},
+  {"name":"forward-client-omitted-forward-new-group-send","module":"ForwardState.qnt","config":"ForwardClientOmittedForwardNewGroupSend.cfg","expect":"violation","invariant":"NoPublishWhenForwardFalse"},
+  {"name":"forward-server-omitted-forward-new-group","module":"ForwardState.qnt","config":"ForwardServerOmittedForwardNewGroup.cfg","expect":"pass"},
+  {"name":"forward-client-preserve-pause-control","module":"ForwardState.qnt","config":"ForwardClientPreservePause.cfg","expect":"pass"},
+  {"name":"forward-client-resume-new-group","module":"ForwardState.qnt","config":"ForwardClientResumeNewGroup.cfg","expect":"pass"},
+  {"name":"update-failure-client-source","module":"UpdateFailure.qnt","config":"FailureClientSource.cfg","expect":"violation","invariant":"FailedUpdateHasPublishDone"},
+  {"name":"update-failure-client-control","module":"UpdateFailure.qnt","config":"FailureClientControl.cfg","expect":"pass"},
+  {"name":"update-failure-wrong-order-probe","module":"UpdateFailure.qnt","config":"FailureWrongOrderProbe.cfg","expect":"violation","invariant":"FailedUpdateHasPublishDone"},
+  {"name":"update-failure-server-unknown","module":"UpdateFailure.qnt","config":"FailureServerUnknown.cfg","expect":"pass"},
+  {"name":"new-group-callback-source-failure","module":"NewGroupCallback.qnt","config":"NewGroupCallbackSourceFailure.cfg","expect":"violation","invariant":"NoOkForRejectedNewGroup"},
+  {"name":"new-group-callback-source-success","module":"NewGroupCallback.qnt","config":"NewGroupCallbackSourceSuccess.cfg","expect":"pass"},
+  {"name":"new-group-callback-control","module":"NewGroupCallback.qnt","config":"NewGroupCallbackControl.cfg","expect":"pass"}
+]

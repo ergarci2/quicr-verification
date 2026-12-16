@@ -1,0 +1,13 @@
+[
+  {"name":"source-timeout","module":"CreateStreamTimeout.qnt","config":"SourceTimeout.cfg","expect":"violation","invariant":"NoOrphanedStream"},
+  {"name":"cancel-queued-control","module":"CreateStreamTimeout.qnt","config":"CancelQueuedControl.cfg","expect":"pass"},
+  {"name":"timely-runner","module":"CreateStreamTimeout.qnt","config":"TimelyRunner.cfg","expect":"pass"},
+  {"name":"timely-runner-return","module":"CreateStreamTimeout.qnt","config":"TimelyRunnerReturn.cfg","expect":"violation","invariant":"ReturnUnreachable"},
+  {"name": "create-after-shutdown-source", "module": "StreamCreationShutdown.qnt", "config": "CreateAfterShutdownSource.cfg", "expect": "violation", "invariant": "NoRegistrationAfterClose"},
+  {"name": "create-after-shutdown-timeout-proposal", "module": "StreamCreationShutdown.qnt", "config": "CreateAfterShutdownTimeoutProposal.cfg", "expect": "violation", "invariant": "NoRegistrationAfterClose"},
+  {"name": "create-after-shutdown-guarded-control", "module": "StreamCreationShutdown.qnt", "config": "CreateAfterShutdownGuarded.cfg", "expect": "pass"},
+  {"name": "transport-shutdown-drain", "module": "TransportShutdown.qnt", "config": "TransportShutdownDrain.cfg", "expect": "pass"},
+  {"name": "transport-shutdown-stale-create-control", "module": "TransportShutdown.qnt", "config": "TransportShutdownStaleCreateControl.cfg", "expect": "violation", "invariant": "NoCreateAfterShutdownClose"},
+  {"name": "transport-shutdown-timeout-control", "module": "TransportShutdown.qnt", "config": "TransportShutdownTimeoutControl.cfg", "expect": "violation", "invariant": "NoOrphanedCreateAfterTimeout"},
+  {"name": "transport-shutdown-early-stop-control", "module": "TransportShutdown.qnt", "config": "TransportShutdownEarlyStopControl.cfg", "expect": "violation", "invariant": "ContextOutlivesWork"}
+]

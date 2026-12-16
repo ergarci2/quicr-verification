@@ -1,0 +1,18 @@
+[
+  {"name":"valid-aliases","module":"SubscriptionRouting.qnt","config":"ValidAliases.cfg","expect":"pass"},
+  {"name":"server-request-ids","module":"SubscriptionRouting.qnt","config":"ServerIds.cfg","expect":"pass"},
+  {"name":"alias-collision","module":"SubscriptionRouting.qnt","config":"AliasCollision.cfg","expect":"violation","invariant":"NoCrossTrackRouting"},
+  {"name":"alias-collision-closure-source","module":"SubscriptionRouting.qnt","config":"AliasCollisionClosureSource.cfg","expect":"violation","invariant":"AliasCollisionCloses"},
+  {"name":"alias-reuse-before-close","module":"SubscriptionRouting.qnt","config":"AliasReuseBeforeClose.cfg","expect":"pass"},
+  {"name":"early-alias-reuse-probe","module":"SubscriptionRouting.qnt","config":"EarlyAliasReuseProbe.cfg","expect":"violation","invariant":"NoCrossTrackRouting"},
+  {"name":"late-bound-data","module":"SubscriptionRouting.qnt","config":"LateBoundData.cfg","expect":"violation","invariant":"NoCallbackAfterStop"},
+  {"name":"subscribe-ok-reentrant-cancel-source","module":"SubscribeOkCallback.qnt","config":"SubscribeOkCallbackSource.cfg","expect":"violation","invariant":"AliasMatchesSubscription"},
+  {"name":"subscribe-ok-reentrant-cancel-fixed","module":"SubscribeOkCallback.qnt","config":"SubscribeOkCallbackFixed.cfg","expect":"pass"},
+  {"name":"connection-scoped-aliases","module":"ConnectionAliasMigration.qnt","config":"ConnectionScopedAliases.cfg","expect":"pass"},
+  {"name":"global-alias-control","module":"ConnectionAliasMigration.qnt","config":"GlobalAliasControl.cfg","expect":"violation","invariant":"NoCrossTrackDelivery"},
+  {"name": "request-dispatch-guarded", "module": "RequestDispatch.qnt", "config": "RequestDispatchGuarded.cfg", "expect": "pass"},
+  {"name": "request-dispatch-invalid-id-source", "module": "RequestDispatch.qnt", "config": "RequestDispatchPinned.cfg", "expect": "violation", "invariant": "InvalidPeerIdRejected"},
+  {"name": "request-dispatch-invalid-id-control", "module": "RequestDispatch.qnt", "config": "RequestDispatchInvalidIdControl.cfg", "expect": "violation", "invariant": "InvalidPeerIdRejected"},
+  {"name": "request-dispatch-wrong-connection-control", "module": "RequestDispatch.qnt", "config": "RequestDispatchWrongConnectionControl.cfg", "expect": "violation", "invariant": "LateReplyMatchesConnection"},
+  {"name": "request-dispatch-track-status-half-close-control", "module": "RequestDispatch.qnt", "config": "RequestDispatchTrackStatusHalfCloseControl.cfg", "expect": "violation", "invariant": "TrackStatusFinKeepsResponse"}
+]

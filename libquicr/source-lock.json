@@ -1,0 +1,33 @@
+{
+  "libquicr": {
+    "repository": "https://github.com/Quicr/libquicr",
+    "commit": "f625f685ac444ce0ea97b69115ad68988975610a",
+    "target_draft": "draft-ietf-moq-transport-18",
+    "native_quic_alpn": "moqt-18",
+    "webtransport_application_protocol": "moqt-18",
+    "qmux_alpn": "moqt-18qx"
+  },
+  "moqt": {
+    "published_draft": "draft-ietf-moq-transport-23",
+    "editor_commit": "1e79b4a746f5c689b21fd695095e648bbd0a6d90"
+  },
+  "timeq": {
+    "repository": "https://github.com/quicr/timeq",
+    "package_lock_version": "1.0.0",
+    "local_source_commit": "9ff02d20b6158d87c3695fb458a3cc73ab15e66f"
+  },
+  "webtransport_http3": {
+    "picoquic_settings_drafts": [
+      "draft-ietf-webtrans-http3-15",
+      "draft-ietf-webtrans-http3-16"
+    ],
+    "native_teardown_reference_draft": "draft-ietf-webtrans-http3-16",
+    "comparison_draft": "draft-ietf-webtrans-http3-17",
+    "chrome_loopback_compatibility_draft": "draft-ietf-webtrans-http3-02"
+  },
+  "picoquic": {
+    "repository": "https://github.com/private-octopus/picoquic",
+    "package_lock_version": "2026.11.16.e71ab16",
+    "local_source_commit": "e71ab1691b6a16e7e335b409b609c3082553bc9b"
+  }
+}

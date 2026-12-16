@@ -1,0 +1,8 @@
+[
+  {"name":"stream-mark-no-overflow","module":"BoundedShardQueue.qnt","config":"StreamMarkNoOverflow.cfg","expect":"pass"},
+  {"name":"stream-mark-overflow","module":"BoundedShardQueue.qnt","config":"StreamMarkOverflow.cfg","expect":"violation","invariant":"PostDropAppendRecovered"},
+  {"name":"datagram-mark-no-overflow","module":"BoundedShardQueue.qnt","config":"DatagramMarkNoOverflow.cfg","expect":"pass"},
+  {"name":"datagram-mark-overflow","module":"BoundedShardQueue.qnt","config":"DatagramMarkOverflow.cfg","expect":"violation","invariant":"PostDropAppendRecovered"},
+  {"name":"runner-close-no-overflow","module":"BoundedShardQueue.qnt","config":"RunnerCloseNoOverflow.cfg","expect":"pass"},
+  {"name":"runner-close-overflow","module":"BoundedShardQueue.qnt","config":"RunnerCloseOverflow.cfg","expect":"violation","invariant":"WorkReachable"}
+]

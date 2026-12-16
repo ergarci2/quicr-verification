@@ -1,0 +1,8 @@
+[
+  {"name": "prohibited-replay-source", "module": "ReplayCommit.qnt", "config": "ProhibitedReplay.cfg", "expect": "pass"},
+  {"name": "reuse-detection-source", "module": "ReplayCommit.qnt", "config": "ReuseDetection.cfg", "expect": "pass"},
+  {"name": "duplicate-prohibited-cti-control", "module": "ReplayCommit.qnt", "config": "DuplicateProhibitedCtiControl.cfg", "expect": "violation", "invariant": "ProhibitedCtiAcceptedOnce"},
+  {"name": "unreported-cti-reuse-control", "module": "ReplayCommit.qnt", "config": "UnreportedCtiReuseControl.cfg", "expect": "violation", "invariant": "DuplicateCtiAcceptanceReportsReuse"},
+  {"name": "duplicate-dpop-jti-control", "module": "ReplayCommit.qnt", "config": "DuplicateDpopJtiControl.cfg", "expect": "violation", "invariant": "AcceptedProofsAreUnique"},
+  {"name": "rollback-dpop-jti-control", "module": "ReplayCommit.qnt", "config": "RollbackDpopJtiControl.cfg", "expect": "violation", "invariant": "CommittedProofSurvivesCtiFailure"}
+]

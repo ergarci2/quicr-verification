@@ -1,0 +1,14 @@
+[
+  {"name": "usage-shared-connection", "module": "ReplayAdmission.qnt", "config": "SharedConnection.cfg", "expect": "pass"},
+  {"name": "usage-shared-single", "module": "ReplayAdmission.qnt", "config": "SharedSingleUse.cfg", "expect": "pass"},
+  {"name": "usage-per-relay-single", "module": "ReplayAdmission.qnt", "config": "LocalUsage.cfg", "expect": "pass"},
+  {"name": "usage-per-relay-fleet-boundary", "module": "ReplayAdmission.qnt", "config": "LocalUsageFleetProbe.cfg", "expect": "violation", "invariant": "OneFleetUse"},
+  {"name": "usage-split-check-and-write", "module": "ReplayAdmission.qnt", "config": "SplitUsageControl.cfg", "expect": "violation", "invariant": "OneFleetUse"},
+  {"name": "usage-unprefixed-connection", "module": "ReplayAdmission.qnt", "config": "UnprefixedConnectionControl.cfg", "expect": "violation", "invariant": "OnlyBoundConnectionAdmitted"},
+  {"name": "usage-store-fail-open", "module": "ReplayAdmission.qnt", "config": "FailOpenControl.cfg", "expect": "violation", "invariant": "FailClosed"},
+  {"name": "proof-fleet", "module": "ReplayAdmission.qnt", "config": "FleetProof.cfg", "expect": "pass"},
+  {"name": "proof-per-relay", "module": "ReplayAdmission.qnt", "config": "LocalProof.cfg", "expect": "pass"},
+  {"name": "proof-per-relay-fleet-boundary", "module": "ReplayAdmission.qnt", "config": "LocalProofFleetProbe.cfg", "expect": "violation", "invariant": "OneFleetUsePerProof"},
+  {"name": "usage-and-fleet-proof", "module": "ReplayAdmission.qnt", "config": "LayeredFleetProof.cfg", "expect": "pass"},
+  {"name": "usage-and-per-relay-proof", "module": "ReplayAdmission.qnt", "config": "LayeredLocalProof.cfg", "expect": "pass"}
+]

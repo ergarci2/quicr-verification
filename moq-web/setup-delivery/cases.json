@@ -1,0 +1,4 @@
+[
+  {"name": "buffered-setup-reference", "module": "SetupDelivery.qnt", "config": "BufferedSetup.cfg", "expect": "pass"},
+  {"name": "early-server-setup-loss", "module": "SetupDelivery.qnt", "config": "EarlySetupLost.cfg", "expect": "violation", "invariant": "ReceivedSetupDoesNotTimeOut"}
+]

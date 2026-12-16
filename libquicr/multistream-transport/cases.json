@@ -1,0 +1,15 @@
+[
+  {"name":"shared-credit","module":"TwoStreamCredit.qnt","config":"SharedCredit.cfg","expect":"pass"},
+  {"name":"blocked-high","module":"TwoStreamCredit.qnt","config":"BlockedHigh.cfg","expect":"pass"},
+  {"name":"stream-grant","module":"TwoStreamCredit.qnt","config":"StreamGrant.cfg","expect":"pass"},
+  {"name":"reset-expiry","module":"TwoStreamCredit.qnt","config":"ResetExpiry.cfg","expect":"pass"},
+  {"name":"blocked-head-control","module":"TwoStreamCredit.qnt","config":"BlockedHeadControl.cfg","expect":"violation","invariant":"SelectedHasCredit"},
+  {"name": "stream-activation-credit-source", "module": "StreamActivationCredit.qnt", "config": "StreamActivationCreditSource.cfg", "expect": "violation", "invariant": "PendingWorkReachable"},
+  {"name": "stream-activation-credit-recovery-proposal", "module": "StreamActivationCredit.qnt", "config": "StreamActivationCreditRecovery.cfg", "expect": "pass"},
+  {"name": "stream-activation-credit-blocked-high", "module": "StreamActivationCredit.qnt", "config": "StreamActivationCreditBlockedHigh.cfg", "expect": "pass"},
+  {"name": "mixed-packet-scheduling-guarded", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingGuarded.cfg", "expect": "pass"},
+  {"name": "mixed-packet-scheduling-credit-control", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingCreditControl.cfg", "expect": "violation", "invariant": "CreditRespected"},
+  {"name": "mixed-packet-scheduling-zero-offer-control", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingZeroOfferControl.cfg", "expect": "violation", "invariant": "PendingSurvivesZeroOffer"},
+  {"name": "mixed-packet-scheduling-control-priority-probe", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingControlPriorityProbe.cfg", "expect": "violation", "invariant": "ControlWinsWhenEligible"},
+  {"name": "mixed-packet-scheduling-stale-priority-control", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingStalePriorityControl.cfg", "expect": "violation", "invariant": "RaisedPriorityIsRespected"}
+]

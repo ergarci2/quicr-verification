@@ -1,0 +1,5 @@
+[
+  {"module": "RequestReplyTest.qnt", "name": "liveSubscribeSendsOkTest"},
+  {"module": "RequestReplyTest.qnt", "name": "liveFetchSendsOkTest"},
+  {"module": "JoiningFetchTest.qnt", "name": "joiningFetchSendsOkAfterParentClosesTest"}
+]

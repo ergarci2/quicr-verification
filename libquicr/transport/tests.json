@@ -1,0 +1,4 @@
+[
+  {"module": "StreamSendTest.qnt", "name": "singleWriteRetiresObjectTest"},
+  {"module": "StreamSendTest.qnt", "name": "singleWriteFinClosesStreamTest"}
+]

@@ -1,0 +1,59 @@
+[
+  {
+    "name": "CacheReadCadence",
+    "module": "CacheExpiry.qnt",
+    "config": "CacheReadCadence.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "CacheReadCadenceOldControl",
+    "module": "CacheExpiry.qnt",
+    "config": "CacheReadCadenceOld.cfg",
+    "expect": "violation",
+    "invariant": "ExpiredAbsentAfterHorizon"
+  },
+  {
+    "name": "CacheOverwrite",
+    "module": "CacheExpiry.qnt",
+    "config": "CacheOverwrite.cfg",
+    "expect": "violation",
+    "invariant": "LatestSurvivesBeforeTtl"
+  },
+  {
+    "name": "TimeQueueMidInterval",
+    "module": "TimeQueueExpiry.qnt",
+    "config": "TimeQueueMidInterval.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "TimeQueueMaxTtl",
+    "module": "TimeQueueExpiry.qnt",
+    "config": "TimeQueueMaxTtl.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "TimeQueueDelayedHead",
+    "module": "TimeQueueOrder.qnt",
+    "config": "TimeQueueDelayedHead.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "TimeQueueExpiredHead",
+    "module": "TimeQueueOrder.qnt",
+    "config": "TimeQueueExpiredHead.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "PicoquicBufferContract",
+    "module": "PicoquicCallback.qnt",
+    "config": "PicoquicBufferContract.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "PicoquicZeroCapacity",
+    "module": "PicoquicCallback.qnt",
+    "config": "PicoquicZeroCapacity.cfg",
+    "expect": "violation",
+    "invariant": "NeverOffersZeroCapacity"
+  }
+]

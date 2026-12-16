@@ -1,0 +1,4 @@
+[
+  {"name": "deferred-fetch-reply", "module": "DeferredFetchReply.qnt", "config": "DeferredFetchReply.cfg", "expect": "pass"},
+  {"name": "unguarded-deferred-fetch-reply-control", "module": "DeferredFetchReply.qnt", "config": "DeferredFetchReplyUnguardedControl.cfg", "expect": "violation", "invariant": "NoStaleFetchReplyDispatch"}
+]

@@ -1,0 +1,4 @@
+[
+  {"name": "peer-node-withdrawal-fresh-egress-source", "module": "PeerPathWithdrawal.qnt", "config": "PeerPathWithdrawalSource.cfg", "expect": "violation", "invariant": "FreshDataFollowsRemainingRoute"},
+  {"name": "peer-node-withdrawal-fresh-egress-reference", "module": "PeerPathWithdrawal.qnt", "config": "PeerPathWithdrawalReference.cfg", "expect": "pass"}
+]

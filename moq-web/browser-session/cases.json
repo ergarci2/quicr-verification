@@ -1,0 +1,7 @@
+[
+  {"name": "draft18-browser-session-contract", "module": "BrowserSession.qnt", "config": "BrowserSession.cfg", "expect": "pass"},
+  {"name": "worker-listener-retention", "module": "BrowserSession.qnt", "config": "WorkerListenerRetention.cfg", "expect": "violation", "invariant": "NoDuplicateWorkerDelivery"},
+  {"name": "worker-listener-retention-response", "module": "BrowserSession.qnt", "config": "WorkerListenerResponse.cfg", "expect": "violation", "invariant": "NoDuplicateRequestResponse"},
+  {"name": "stale-worker-event-probe", "module": "BrowserSession.qnt", "config": "StaleWorkerEvent.cfg", "expect": "violation", "invariant": "NoStaleTransportDelivery"},
+  {"name": "cancelled-alias-control", "module": "BrowserSession.qnt", "config": "CancelledAliasControl.cfg", "expect": "violation", "invariant": "NoInactiveSubscriptionDelivery"}
+]

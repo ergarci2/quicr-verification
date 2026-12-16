@@ -1,0 +1,15 @@
+{
+  "cat-token": {
+    "repository": "https://github.com/Quicr/cat-token",
+    "commit": "cb7e29fe3e84c19efef3c2e0db5b76b4f9883e8f"
+  },
+  "c4m": {
+    "scope_reference_draft": "draft-ietf-moq-c4m-01",
+    "referenced_moqt_draft": "draft-ietf-moq-transport-18",
+    "url": "https://datatracker.ietf.org/doc/html/draft-ietf-moq-c4m-01"
+  },
+  "generic_dpop": {
+    "wire_reference_draft": "draft-nandakumar-moq-generic-dpop-proof-00",
+    "url": "https://datatracker.ietf.org/doc/html/draft-nandakumar-moq-generic-dpop-proof-00"
+  }
+}

@@ -1,0 +1,6 @@
+[
+  {"name": "relay-failover-source", "module": "RelayFailover.qnt", "config": "RelayFailover.cfg", "expect": "pass"},
+  {"name": "relay-stale-selected-path-control", "module": "RelayFailover.qnt", "config": "RelayStalePathControl.cfg", "expect": "violation", "invariant": "SelectedPathUsed"},
+  {"name": "relay-revive-withdrawn-subscribe-control", "module": "RelayFailover.qnt", "config": "RelayStaleSubscribeControl.cfg", "expect": "violation", "invariant": "WithdrawalSurvivesReplay"},
+  {"name": "relay-omit-track-scope-control", "module": "RelayFailover.qnt", "config": "RelayScopeControl.cfg", "expect": "violation", "invariant": "ScopeIsolation"}
+]

@@ -1,0 +1,19 @@
+{
+  "laps": {
+    "repository": "https://github.com/Quicr/laps",
+    "commit": "d420d300eac640f7eb99d0290f3372bf67bfe156"
+  },
+  "libquicr": {
+    "repository": "https://github.com/Quicr/libquicr",
+    "commit": "3665dbc89239323a94ee001842066ce2c36badeb",
+    "target_draft": "draft-ietf-moq-transport-18",
+    "native_quic_alpn": "moqt-18",
+    "qmux_alpn": "moqt-18qx"
+  },
+  "moq-fabric": {
+    "repository": "https://github.com/Quicr/moq-fabric",
+    "fallback_tag": "v0.1.3",
+    "fallback_commit": "5c42bb4d9d3deb03df8ea1ecfa144dea7e22843a",
+    "fallback_alpn": "moq-fabric"
+  }
+}

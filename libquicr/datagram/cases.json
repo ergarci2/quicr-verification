@@ -1,0 +1,10 @@
+[
+  {"name":"datagram-source","module":"DatagramDelivery.qnt","config":"DatagramSource.cfg","expect":"pass"},
+  {"name":"datagram-equal-priority-fifo","module":"DatagramDelivery.qnt","config":"EqualPriorityFifo.cfg","expect":"pass"},
+  {"name":"datagram-reverse-fifo-control","module":"DatagramDelivery.qnt","config":"ReverseFifoControl.cfg","expect":"violation","invariant":"FifoWithinPriority"},
+  {"name":"ignore-expiry","module":"DatagramDelivery.qnt","config":"IgnoreExpiry.cfg","expect":"violation","invariant":"NoExpiredSend"},
+  {"name":"drop-oversize","module":"DatagramDelivery.qnt","config":"DropOversize.cfg","expect":"violation","invariant":"NoSilentLoss"},
+  {"name":"stream-expiry-source","module":"StreamQueueExpiry.qnt","config":"StreamExpirySource.cfg","expect":"pass"},
+  {"name":"live-tail-discard","module":"StreamQueueExpiry.qnt","config":"LiveTailDiscard.cfg","expect":"violation","invariant":"NoLiveTailDiscard"},
+  {"name":"skip-queued-expiry","module":"StreamQueueExpiry.qnt","config":"SkipQueuedExpiry.cfg","expect":"violation","invariant":"NoExpiredStart"}
+]

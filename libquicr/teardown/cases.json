@@ -1,0 +1,22 @@
+[
+  {"name":"raw-teardown-source","module":"RawStreamTeardown.qnt","config":"Source.cfg","expect":"pass"},
+  {"name":"missing-context-unlink","module":"RawStreamTeardown.qnt","config":"NoUnlink.cfg","expect":"violation","invariant":"NoRawDangling"},
+  {"name":"missing-receive-guard","module":"RawStreamTeardown.qnt","config":"NoNotifyGuard.cfg","expect":"violation","invariant":"NoRxBufferClearInFlight"},
+  {"name":"missing-mark-guard","module":"RawStreamTeardown.qnt","config":"NoMarkGuard.cfg","expect":"violation","invariant":"NoMarkAfterRemoval"},
+  {"name":"missing-callback-handle","module":"RawStreamTeardown.qnt","config":"NoCallbackHandle.cfg","expect":"violation","invariant":"NoCallbackAfterFree"},
+  {"name":"erase-on-rx-close","module":"RawStreamTeardown.qnt","config":"EarlyErase.cfg","expect":"violation","invariant":"NoPrematureRemoval"},
+  {"name":"close-before-receive","module":"RawStreamTeardown.qnt","config":"NoCloseDeferral.cfg","expect":"violation","invariant":"NoCloseBeforeRecv"},
+  {"name":"two-stream-shutdown","module":"ConnectionShutdown.qnt","config":"TwoStreamShutdown.cfg","expect":"pass"},
+  {"name":"skip-second-context","module":"ConnectionShutdown.qnt","config":"SkipSecondUnlink.cfg","expect":"violation","invariant":"NoRawDangling"},
+  {"name": "webtransport-shutdown-source", "module": "WebTransportShutdown.qnt", "config": "WebTransportShutdownSource.cfg", "expect": "pass"},
+  {"name": "webtransport-shutdown-no-receive-owner", "module": "WebTransportShutdown.qnt", "config": "WebTransportNoReceiveOwner.cfg", "expect": "violation", "invariant": "ReceiveTargetAlive"},
+  {"name": "webtransport-shutdown-duplicate-close", "module": "WebTransportShutdown.qnt", "config": "WebTransportDuplicateClose.cfg", "expect": "violation", "invariant": "SingleCloseNotification"},
+  {"name": "webtransport-connect-fin-source", "module": "WebTransportShutdown.qnt", "config": "WebTransportConnectFinSource.cfg", "expect": "violation", "invariant": "ConnectFinRetiresSession"},
+  {"name": "webtransport-connect-fin-fixed", "module": "WebTransportShutdown.qnt", "config": "WebTransportConnectFinFixed.cfg", "expect": "pass"},
+  {"name": "webtransport-connect-reset-source", "module": "WebTransportShutdown.qnt", "config": "WebTransportConnectResetSource.cfg", "expect": "violation", "invariant": "ConnectResetRetiresSession"},
+  {"name": "webtransport-connect-reset-fixed", "module": "WebTransportShutdown.qnt", "config": "WebTransportConnectResetFixed.cfg", "expect": "pass"},
+  {"name": "web-transport-wire-shutdown-drain-aborts", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownDrainAborts.cfg", "expect": "pass"},
+  {"name": "web-transport-wire-shutdown-observed-close-order", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownObservedCloseOrder.cfg", "expect": "violation", "invariant": "WireAbortsBeforeQuicClose"},
+  {"name": "web-transport-wire-shutdown-wrong-code-control", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownWrongCodeControl.cfg", "expect": "violation", "invariant": "WireAbortCodeCorrect"},
+  {"name": "web-transport-wire-shutdown-new-work-control", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownNewWorkControl.cfg", "expect": "violation", "invariant": "NoNewWorkAfterEnd"}
+]

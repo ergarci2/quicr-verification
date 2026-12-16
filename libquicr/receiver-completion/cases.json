@@ -1,0 +1,10 @@
+[
+  {"name":"server-source-terminal-callback","module":"ReceiverCompletion.qnt","config":"ServerSource.cfg","expect":"pass"},
+  {"name":"server-duplicate-callback-old-control","module":"ReceiverCompletion.qnt","config":"ServerNoGuardControl.cfg","expect":"violation","invariant":"TerminalCallbackAtMostOnce"},
+  {"name":"client-source","module":"ReceiverCompletion.qnt","config":"ClientSource.cfg","expect":"pass"},
+  {"name":"unknown-count-source","module":"ReceiverCompletion.qnt","config":"UnknownCount.cfg","expect":"pass"},
+  {"name":"callback-before-data-end","module":"ReceiverCompletion.qnt","config":"BeforeDataEnd.cfg","expect":"violation","invariant":"DoneCallbackAfterDataEnd"},
+  {"name": "subscriber-callback-contract-strict", "module": "SubscriberCallbackContract.qnt", "config": "SubscriberCallbackContractStrict.cfg", "expect": "pass"},
+  {"name": "subscriber-callback-contract-buffered-cancel-probe", "module": "SubscriberCallbackContract.qnt", "config": "SubscriberCallbackContractBufferedCancelProbe.cfg", "expect": "violation", "invariant": "SilentAfterCancel"},
+  {"name": "subscriber-callback-contract-early-terminal-probe", "module": "SubscriberCallbackContract.qnt", "config": "SubscriberCallbackContractEarlyTerminalProbe.cfg", "expect": "violation", "invariant": "TerminalAfterDataEnd"}
+]

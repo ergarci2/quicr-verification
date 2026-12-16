@@ -1,0 +1,6 @@
+[
+  {"name": "local-peering-interest", "module": "PeeringInterest.qnt", "config": "PeeringInterest.cfg", "expect": "pass"},
+  {"name": "duplicate-peering-subscribe-control", "module": "PeeringInterest.qnt", "config": "PeeringInterestDuplicateControl.cfg", "expect": "violation", "invariant": "AtMostOneFabricSubscribePerInterest"},
+  {"name": "premature-peering-unsubscribe-control", "module": "PeeringInterest.qnt", "config": "PeeringInterestEarlyControl.cfg", "expect": "violation", "invariant": "RetainInterestWhileLocalsRemain"},
+  {"name": "remote-demand-retains-local-interest-control", "module": "PeeringInterest.qnt", "config": "PeeringInterestRemoteControl.cfg", "expect": "violation", "invariant": "WithdrawInterestAfterLastLocal"}
+]

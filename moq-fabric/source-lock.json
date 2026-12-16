@@ -1,0 +1,7 @@
+{
+  "moq-fabric": {
+    "repository": "https://github.com/Quicr/moq-fabric",
+    "commit": "2e02327ba13eee11d3a10f990950d32b8ab6b26c",
+    "peer_alpn": "moq-fabric-02"
+  }
+}

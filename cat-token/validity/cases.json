@@ -1,0 +1,4 @@
+[
+  {"name": "expiry-boundary-source", "module": "TokenExpiry.qnt", "config": "TokenExpirySource.cfg", "expect": "violation", "invariant": "ExpirationIsExclusive"},
+  {"name": "expiry-boundary-exclusive", "module": "TokenExpiry.qnt", "config": "TokenExpiryExclusive.cfg", "expect": "pass"}
+]

@@ -1,0 +1,5 @@
+[
+  {"module": "ReplayCommitTest.qnt", "name": "freshProofWithDuplicateCtiReportsReuseTest"},
+  {"module": "ReplayCommitTest.qnt", "name": "ctiFaultDoesNotRollBackProofTest"},
+  {"module": "ReplayCommitTest.qnt", "name": "ctiFaultAllowsFreshProofTest"}
+]

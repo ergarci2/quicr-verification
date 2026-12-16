@@ -1,0 +1,116 @@
+diff --git a/test/fabric_integration.cc b/test/fabric_integration.cc
+index c870159..b26cd35 100644
+--- a/test/fabric_integration.cc
++++ b/test/fabric_integration.cc
+@@ -14,6 +14,7 @@
+ 
+ #include "fabric/messages/connect.h"
+ #include "fabric/messages/connect_response.h"
++#include "fabric/messages/info_base.h"
+ #include "fabric/quic_transport.h"
+ 
+ #include <spdlog/sinks/stdout_color_sinks.h>
+@@ -35,6 +36,7 @@
+ #include <memory>
+ #include <mutex>
+ #include <random>
++#include <span>
+ #include <sstream>
+ #include <stdexcept>
+ #include <string>
+@@ -911,6 +913,7 @@ namespace {
+     {
+         NodeInfo info;
+         info.id = std::hash<std::string>{}(contact);
++        info.type = NodeType::kEdge;
+         info.contact = contact;
+         return info;
+     }
+@@ -1000,7 +1003,8 @@ namespace {
+             auto handlers = control.Handlers({});
+             handlers.on_ready = [this, connect = std::move(connect)] {
+                 const auto stream = connection_->OpenBidirectional(0);
+-                connection_->Send(stream->id, connect, false);
++                control_stream_id_ = stream->id;
++                SendControl(connect);
+             };
+             connection_ =
+               QuicEndpoint::Dial(identity.cert(), identity.key(), "127.0.0.1", port, std::move(handlers), alpn);
+@@ -1014,9 +1018,12 @@ namespace {
+             connection_->StopEndpoint();
+         }
+ 
++        void SendControl(std::span<const uint8_t> bytes) { connection_->Send(control_stream_id_.load(), bytes, false); }
++
+         RawControl control;
+ 
+       private:
++        std::atomic<uint64_t> control_stream_id_{ 0 };
+         std::shared_ptr<QuicConnection> connection_;
+     };
+ 
+@@ -2087,6 +2094,64 @@ TEST_CASE("A relay refuses a dialer that offers a different ALPN")
+     CHECK_FALSE(listener.HasIdentifiedPeer("raw-released"));
+ }
+ 
++TEST_CASE("A withdrawn subscribe stays withdrawn when a raw peer reconnects and replays it")
++{
++    const TestIdentity identity;
++    Relay publisher("edge-pub", NodeType::kEdge, {}, identity);
++    const std::string contact = "raw-subscriber";
++    const auto remote = RawNodeInfo(contact);
++    const auto track = MakeTrack("edge-pub", "live", 17);
++    const auto id = IdOf(track);
++    publisher.Publish(track, Bytes("object"));
++
++    SubscribeInfo subscription;
++    subscription.track = { remote.id, NameSpace(track.name_space), track.name, id.hash, track.scope_id };
++    subscription.details.track_hash = TrackHash(track);
++    subscription.details.forward = 1;
++    auto send_subscribe = [&](RawDialer& peer, uint16_t seq, bool withdraw) {
++        subscription.details.seq = seq;
++        peer.SendControl(subscription.Serialize(true, withdraw, false));
++    };
++    auto sync_control = [&](RawDialer& peer, std::string_view marker) {
++        const auto name = MakeTrack("sync", marker);
++        AnnounceInfo announce;
++        announce.track = { remote.id, NameSpace(name.name_space), name.name, IdOf(name).hash, name.scope_id };
++        peer.SendControl(announce.Serialize(true));
++        REQUIRE(publisher.WaitTrack(name, kWait));
++    };
++
++    const auto peers_down = publisher.PeersDown();
++    {
++        RawDialer peer(identity, publisher.port(), ConnectBytes(contact), kAlpn);
++        REQUIRE(publisher.WaitConnectedTo(contact, PeerOrigin::kAccepted, kWait));
++        send_subscribe(peer, 65535, false);
++        REQUIRE(publisher.WaitSubscribeCount(id, 1, kWait));
++        REQUIRE(publisher.HasSubscribers(id));
++
++        // Markers travel on the same ordered stream, so the receiver has processed the records above them.
++        send_subscribe(peer, 65534, true);
++        sync_control(peer, "stale-withdrawal");
++        CHECK(publisher.HasSubscribers(id));
++
++        send_subscribe(peer, 0, true);
++        sync_control(peer, "wrapped-withdrawal");
++        CHECK_FALSE(publisher.HasSubscribers(id));
++    }
++    REQUIRE(publisher.WaitPeersDown(peers_down + 1, kWait));
++
++    RawDialer peer(identity, publisher.port(), ConnectBytes(contact), kAlpn);
++    REQUIRE(publisher.WaitConnectedTo(contact, PeerOrigin::kAccepted, kWait));
++    send_subscribe(peer, 65535, false);
++    send_subscribe(peer, 0, false);
++    sync_control(peer, "stale-replay");
++    CHECK_FALSE(publisher.HasSubscribers(id));
++    CHECK_EQ(publisher.SubscribeCount(id), 1);
++
++    send_subscribe(peer, 1, false);
++    REQUIRE(publisher.WaitSubscribeCount(id, 2, kWait));
++    CHECK(publisher.HasSubscribers(id));
++}
++
+ TEST_CASE("Data from a session the engine no longer holds is dropped")
+ {
+     // Teardown removes a session from the maps while its packet thread can still deliver data.

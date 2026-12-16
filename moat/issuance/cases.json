@@ -1,0 +1,15 @@
+[
+  {
+    "name": "RoomTokenPolicy",
+    "module": "RoomTokenPolicy.qnt",
+    "config": "RoomTokenPolicy.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "RoomTokenScopeControl",
+    "module": "RoomTokenPolicy.qnt",
+    "config": "RoomTokenScopeControl.cfg",
+    "expect": "violation",
+    "invariant": "PublishWithinRoomScope"
+  }
+]

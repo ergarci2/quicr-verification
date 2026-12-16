@@ -1,0 +1,6 @@
+[
+  {"module": "ReplayAdmissionTest.qnt", "name": "connectionBindingSurvivesReuseAndRejectsReconnectTest"},
+  {"module": "ReplayAdmissionTest.qnt", "name": "secondUseRevokesOnBothRelaysTest"},
+  {"module": "ReplayAdmissionTest.qnt", "name": "failedUsageDoesNotRefundAcceptedProofTest"},
+  {"module": "ReplayAdmissionTest.qnt", "name": "missingUsageHookLeavesProofUnspentTest"}
+]
