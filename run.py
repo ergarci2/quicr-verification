@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple, NotRequired, TypedDict, cast
 
@@ -33,12 +34,7 @@ TLC_INVARIANT_VIOLATION = re.compile(
 TLC_TEMPORAL_VIOLATION = re.compile(
     r"^Error: Temporal property (\w+) was violated\.$", re.MULTILINE
 )
-TLC_CONFIG_TOKEN = re.compile(
-    r'\\\*[^\n]*|\(\*|"(?:\\.|[^"\\])*"|'
-    r"\b(?P<directive>SPECIFICATION|INIT|NEXT|CONSTANTS?|(?:ACTION_)?CONSTRAINTS?|"
-    r"INVARIANTS?|PROPERT(?:Y|IES)|CHECK_DEADLOCK|VIEW|SYMMETRY|ALIAS|"
-    r"POSTCONDITIONS?|_POSSIBLE|_PERIODIC|_RL_REWARD)\b",
-)
+TLC_CONFIG_TOKEN = re.compile(r'\\\*[^\n]*|\(\*|"(?:\\.|[^"\\])*"|\w+|\S')
 TLC_BLOCK_COMMENT_BOUNDARY = re.compile(r"\(\*|\*\)")
 TLC_PROPERTY_DIRECTIVES = {"PROPERTY", "PROPERTIES"}
 TLC_CHECK_DIRECTIVES = TLC_PROPERTY_DIRECTIVES | {
@@ -47,6 +43,23 @@ TLC_CHECK_DIRECTIVES = TLC_PROPERTY_DIRECTIVES | {
     "POSTCONDITION",
     "POSTCONDITIONS",
     "_POSSIBLE",
+}
+TLC_CONFIG_DIRECTIVES = TLC_CHECK_DIRECTIVES | {
+    "SPECIFICATION",
+    "INIT",
+    "NEXT",
+    "CONSTANT",
+    "CONSTANTS",
+    "CONSTRAINT",
+    "CONSTRAINTS",
+    "ACTION_CONSTRAINT",
+    "ACTION_CONSTRAINTS",
+    "CHECK_DEADLOCK",
+    "VIEW",
+    "SYMMETRY",
+    "ALIAS",
+    "_PERIODIC",
+    "_RL_REWARD",
 }
 
 
@@ -89,7 +102,10 @@ def parse_args() -> RunnerArgs:
         "--output-dir", type=Path, default=SUITE_ROOT / "results" / "quint"
     )
     parser.add_argument(
-        "--timeout", type=int, default=120, help="Seconds per Quint command or TLC case"
+        "--timeout",
+        type=int,
+        default=120,
+        help="Seconds per TLC case or Quint command (scaled by test count for a test module)",
     )
     return parser.parse_args(namespace=RunnerArgs())
 
@@ -200,13 +216,10 @@ def run_named_tests(manifests: list[Path], args: RunnerArgs) -> bool:
     for manifest in manifests:
         component = manifest.parent
         test_manifest = component / "tests.json"
-        tests = [
-            (resolve_case_file(component, test["module"]), test["name"])
-            for test in load_named_tests(test_manifest)
-        ]
         registered: dict[Path, set[str]] = {}
-        for module, name in tests:
-            registered.setdefault(module, set()).add(name)
+        for test in load_named_tests(test_manifest):
+            module = resolve_case_file(component, test["module"])
+            registered.setdefault(module, set()).add(test["name"])
         for module in sorted(component.glob("*Test.qnt")):
             if module.resolve() not in registered:
                 print(
@@ -226,11 +239,10 @@ def run_named_tests(manifests: list[Path], args: RunnerArgs) -> bool:
                     file=sys.stderr,
                 )
                 passed = False
-        for module, name in tests:
-            print(
-                f"Running Quint test {name} in {module.relative_to(SUITE_ROOT)}",
-                flush=True,
-            )
+            module_path = module.relative_to(SUITE_ROOT)
+            print(f"Running Quint tests in {module_path}", flush=True)
+            alternatives = "|".join(re.escape(name) for name in sorted(names))
+            timeout = args.timeout * len(names)
             try:
                 result = subprocess.run(
                     [
@@ -238,16 +250,17 @@ def run_named_tests(manifests: list[Path], args: RunnerArgs) -> bool:
                         "test",
                         "--backend=typescript",
                         "--match",
-                        f"^{re.escape(name)}$",
+                        f"^(?:{alternatives})$",
                         str(module),
                     ],
                     cwd=module.parent,
-                    timeout=args.timeout,
+                    timeout=timeout,
                     check=False,
                 )
             except subprocess.TimeoutExpired:
                 print(
-                    f"Quint tests timed out after {args.timeout} seconds.",
+                    f"Quint tests in {module_path} timed out after {timeout} seconds "
+                    f"({', '.join(sorted(names))}).",
                     file=sys.stderr,
                 )
                 passed = False
@@ -257,14 +270,11 @@ def run_named_tests(manifests: list[Path], args: RunnerArgs) -> bool:
     return passed
 
 
-def fair_execution_config(config: str) -> str | None:
-    sections: list[re.Match[str]] = []
+def tlc_config_tokens(config: str) -> Iterator[re.Match[str]]:
     offset = 0
     while token := TLC_CONFIG_TOKEN.search(config, offset):
         offset = token.end()
-        if token["directive"]:
-            sections.append(token)
-        elif token[0] == "(*":
+        if token[0] == "(*":
             depth = 1
             for boundary in TLC_BLOCK_COMMENT_BOUNDARY.finditer(config, offset):
                 depth += 1 if boundary[0] == "(*" else -1
@@ -273,8 +283,17 @@ def fair_execution_config(config: str) -> str | None:
                     break
             else:
                 break
+        elif not token[0].startswith(r"\*"):
+            yield token
 
-    if not any(section["directive"] in TLC_PROPERTY_DIRECTIVES for section in sections):
+
+def fair_execution_config(config: str) -> str | None:
+    sections = [
+        token
+        for token in tlc_config_tokens(config)
+        if token[0] in TLC_CONFIG_DIRECTIVES
+    ]
+    if not any(section[0] in TLC_PROPERTY_DIRECTIVES for section in sections):
         return None
 
     # Keep the behavior specification and its inputs. Checking only <>FALSE
@@ -282,7 +301,7 @@ def fair_execution_config(config: str) -> str | None:
     parts = [config[: sections[0].start()]]
     ends = [section.start() for section in sections[1:]] + [len(config)]
     for section, end in zip(sections, ends, strict=True):
-        if section["directive"] not in TLC_CHECK_DIRECTIVES:
+        if section[0] not in TLC_CHECK_DIRECTIVES:
             parts.append(config[section.start() : end])
     parts.append(f"\nPROPERTY {NO_FAIR_EXECUTION}\n")
     return "".join(parts)
@@ -337,14 +356,13 @@ def compile_model(
     source = model.read_text(encoding="utf-8")
     configs_by_spec: dict[str, list[Path]] = {}
     for config in configs:
-        match = re.search(
-            r"^SPECIFICATION\s+([A-Za-z_]\w*)",
-            config.read_text(encoding="utf-8"),
-            flags=re.MULTILINE,
-        )
-        if not match:
+        tokens = tlc_config_tokens(config.read_text(encoding="utf-8"))
+        if not any(token[0] == "SPECIFICATION" for token in tokens):
             raise ValueError(f"Missing SPECIFICATION directive in {config}")
-        configs_by_spec.setdefault(match[1], []).append(config)
+        name = next(tokens, None)
+        if name is None or not re.fullmatch(r"[A-Za-z_]\w*", name[0]):
+            raise ValueError(f"Invalid SPECIFICATION name in {config}")
+        configs_by_spec.setdefault(name[0], []).append(config)
 
     # Quint compiles init separately from transition and temporal operators.
     # Build TLC's behavior formulas from those operators, including stuttering.

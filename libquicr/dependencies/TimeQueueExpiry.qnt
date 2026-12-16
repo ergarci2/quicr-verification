@@ -1,4 +1,6 @@
 module TimeQueueExpiry {
+  import ExpiryRing as ring from "../../common/ExpiryRing"
+
   type ReadResult = NoRead | Empty | Returned
 
   // Follow one element from insertion through lazy expiry. TimeQueueOrder
@@ -10,10 +12,7 @@ module TimeQueueExpiry {
   const Delay: int
 
   pure val Assumptions = and {
-    Interval > 0,
-    Duration >= 0,
-    Duration > Interval,
-    Duration % Interval == 0,
+    ring::validGeometry(Duration, Interval),
     Ttl.in(1.to(Duration)),
     Delay.in(0.to(Duration)),
     MaxTime >= 0
@@ -22,7 +21,7 @@ module TimeQueueExpiry {
 
   pure val BucketCount = Duration / Interval + 1
 
-  pure val Slots = 0.to(BucketCount - 1)
+  pure val Slots = ring::slots(BucketCount)
 
   var now: int
   var bucketIndex: int
@@ -49,19 +48,11 @@ module TimeQueueExpiry {
 
   val ElapsedBuckets = (now - anchor) / Interval
 
-  val ClearedSlots = (if (ElapsedBuckets == 0)
-    Set()
-  else
-    (if (ElapsedBuckets >= BucketCount)
-      Slots
-    else
-      0.to(ElapsedBuckets - 1).map(step => (bucketIndex + step) % BucketCount)))
-
-  val AdvancedIndex = (if (ElapsedBuckets >= BucketCount) 0 else (bucketIndex + ElapsedBuckets) % BucketCount)
+  val AdvancedRing = ring::advance(bucketIndex, ElapsedBuckets, BucketCount)
 
   val AdvancedAnchor = (if (ElapsedBuckets == 0) anchor else now)
 
-  val AdvancedResident = resident and not(assignedBucket.in(ClearedSlots))
+  val AdvancedResident = resident and not(assignedBucket.in(AdvancedRing.cleared))
 
   val CanReturn = (AdvancedResident and now >= ready) and now < expiry
 
@@ -69,7 +60,7 @@ module TimeQueueExpiry {
 
   val FrontAnchor = (if (ClearExpiredHead) now else AdvancedAnchor)
 
-  val FrontIndex = (if (ClearExpiredHead) 0 else AdvancedIndex)
+  val FrontIndex = (if (ClearExpiredHead) 0 else AdvancedRing.index)
 
   val FrontResident = (if (ClearExpiredHead) false else AdvancedResident)
 
@@ -93,15 +84,15 @@ module TimeQueueExpiry {
     {
       val expiryTick = now + Ttl
       val ticksUntilExpiry = expiryTick - AdvancedAnchor
-      val intervalsUntilClear = (ticksUntilExpiry + (Interval - 1)) / Interval
+      val intervalsUntilClear = ring::roundedIntervals(ticksUntilExpiry, Interval)
       all {
         expiry' = expiryTick,
-        assignedBucket' = (AdvancedIndex + (intervalsUntilClear - 1)) % BucketCount
+        assignedBucket' = ring::expirySlot(AdvancedRing.index, intervalsUntilClear, BucketCount)
       }
     },
     ready' = now + Delay,
     anchor' = AdvancedAnchor,
-    bucketIndex' = AdvancedIndex,
+    bucketIndex' = AdvancedRing.index,
     inserted' = true,
     resident' = true,
     lastRead' = NoRead,

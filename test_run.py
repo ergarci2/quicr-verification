@@ -62,6 +62,50 @@ class CaseManifestTest(unittest.TestCase):
 
 
 class NamedTestManifestTest(unittest.TestCase):
+    def test_runs_registered_tests_once_per_module(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            module = root / "ExampleTest.qnt"
+            module.touch()
+            (root / "tests.json").write_text(
+                json.dumps(
+                    [
+                        {"module": module.name, "name": "secondTest"},
+                        {"module": module.name, "name": "firstTest"},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            with (
+                patch("run.SUITE_ROOT", root),
+                patch(
+                    "run.declared_test_names", return_value={"firstTest", "secondTest"}
+                ),
+                patch(
+                    "run.subprocess.run",
+                    return_value=subprocess.CompletedProcess([], 0),
+                ) as quint,
+                patch("builtins.print"),
+            ):
+                self.assertTrue(
+                    run_named_tests(
+                        [root / "cases.json"], RunnerArgs(quint="quint", timeout=10)
+                    )
+                )
+            quint.assert_called_once_with(
+                [
+                    "quint",
+                    "test",
+                    "--backend=typescript",
+                    "--match",
+                    "^(?:firstTest|secondTest)$",
+                    str(module),
+                ],
+                cwd=root,
+                timeout=20,
+                check=False,
+            )
+
     def test_manifest_must_include_every_run_in_the_test_module(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch).resolve()
@@ -109,6 +153,19 @@ class NamedTestManifestTest(unittest.TestCase):
             )
 
 
+def run_case_fixture(directory: Path, case: Case, compiled: CompiledModel) -> bool:
+    with patch("builtins.print"):
+        return run_case(
+            case,
+            Path("libquicr/session"),
+            compiled,
+            directory / case["config"],
+            directory / "apalache.jar",
+            directory,
+            120,
+        )
+
+
 class RunCaseTest(unittest.TestCase):
     def test_violation_matches_tlc_header_and_exit_code(self) -> None:
         case: Case = {
@@ -137,17 +194,12 @@ class RunCaseTest(unittest.TestCase):
                 with (
                     self.subTest(result=result),
                     patch("run.run_tlc", return_value=result),
-                    patch("builtins.print"),
                 ):
                     self.assertEqual(
-                        run_case(
-                            case,
-                            Path("libquicr/session"),
-                            CompiledModel(directory / "Safety.tla", frozenset()),
-                            directory / "Safety.cfg",
-                            directory / "apalache.jar",
+                        run_case_fixture(
                             directory,
-                            120,
+                            case,
+                            CompiledModel(directory / "Safety.tla", frozenset()),
                         ),
                         expected,
                     )
@@ -178,17 +230,12 @@ class RunCaseTest(unittest.TestCase):
                         "run.run_tlc",
                         return_value=(0, initial_line + "No error has been found"),
                     ),
-                    patch("builtins.print"),
                 ):
                     self.assertEqual(
-                        run_case(
-                            case,
-                            Path("libquicr/session"),
-                            CompiledModel(directory / "InitialStates.tla", frozenset()),
-                            directory / "InitialStates.cfg",
-                            directory / "apalache.jar",
+                        run_case_fixture(
                             directory,
-                            120,
+                            case,
+                            CompiledModel(directory / "InitialStates.tla", frozenset()),
                         ),
                         expected,
                     )
@@ -310,10 +357,21 @@ INVARIANT TypeOK
             )
             config = directory / "plain.cfg"
             fair_config = directory / "fair.cfg"
-            for path, spec in [(config, "Spec"), (fair_config, "FairSpec")]:
-                path.write_text(
-                    f"SPECIFICATION {spec}\nPROPERTY EventuallyDone\n", encoding="utf-8"
-                )
+            config.write_text(
+                "SPECIFICATION Spec\nPROPERTY EventuallyDone\n", encoding="utf-8"
+            )
+            fair_config.write_text(
+                r"""(* Previously selected:
+SPECIFICATION StaleSpec
+(* nested comment: SPECIFICATION AnotherSpec *)
+*)
+\* SPECIFICATION CommentedSpec
+CONSTANT Label = "SPECIFICATION"
+SPECIFICATION (* current choice *) FairSpec
+PROPERTY EventuallyDone
+""",
+                encoding="utf-8",
+            )
             result = subprocess.CompletedProcess(
                 ["quint", "compile"],
                 0,
@@ -336,30 +394,17 @@ INVARIANT TypeOK
                 "expect": "pass",
             }
             jar = directory / "apalache.jar"
-            with (
-                patch(
-                    "run.run_tlc",
-                    return_value=(
-                        0,
-                        (
-                            "Finished computing initial states: 1 distinct state generated\n"
-                            "No error has been found"
-                        ),
+            with patch(
+                "run.run_tlc",
+                return_value=(
+                    0,
+                    (
+                        "Finished computing initial states: 1 distinct state generated\n"
+                        "No error has been found"
                     ),
-                ) as tlc,
-                patch("builtins.print"),
-            ):
-                self.assertTrue(
-                    run_case(
-                        case,
-                        Path("libquicr/session"),
-                        compiled,
-                        config,
-                        jar,
-                        directory,
-                        120,
-                    )
-                )
+                ),
+            ) as tlc:
+                self.assertTrue(run_case_fixture(directory, case, compiled))
             tlc.assert_called_once_with(compiled.path, config, jar, 120)
             self.assertTrue((directory / "libquicr/session/plain.txt").is_file())
 
@@ -395,17 +440,12 @@ INVARIANT TypeOK
                 with (
                     self.subTest(probe_result=result),
                     patch("run.run_tlc", side_effect=[invariant_violation, result]),
-                    patch("builtins.print"),
                 ):
                     self.assertEqual(
-                        run_case(
-                            case,
-                            Path("libquicr/session"),
-                            CompiledModel(directory / "Fair.tla", frozenset({config})),
-                            config,
-                            directory / "apalache.jar",
+                        run_case_fixture(
                             directory,
-                            120,
+                            case,
+                            CompiledModel(directory / "Fair.tla", frozenset({config})),
                         ),
                         expected,
                     )

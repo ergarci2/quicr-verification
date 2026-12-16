@@ -5,19 +5,18 @@ module RelayFailoverTest {
     MatchScope = true
   ) as relay from "./RelayFailover"
 
+  action ExpectEgress(kind, scope, path) = relay::SendFresh(kind, scope)
+    .expect(relay::state.lastSend.egress == path)
+
   run freshObjectsSwitchToViaTest = relay::init
-    .then(relay::SendFresh(relay::Datagram, relay::SubscribedScope))
-    .expect(relay::state.lastSend.egress == relay::Direct)
+    .then(ExpectEgress(relay::Datagram, relay::SubscribedScope, relay::Direct))
     .then(relay::Disconnect(relay::Direct))
-    .then(relay::SendFresh(relay::Datagram, relay::SubscribedScope))
-    .expect(relay::state.lastSend.egress == relay::Via)
-    .then(relay::SendFresh(relay::NewSubgroup, relay::SubscribedScope))
-    .expect(relay::state.lastSend.egress == relay::Via)
+    .then(ExpectEgress(relay::Datagram, relay::SubscribedScope, relay::Via))
+    .then(ExpectEgress(relay::NewSubgroup, relay::SubscribedScope, relay::Via))
 
   run routeLossAllowsSameSequenceReplayTest = relay::init
     .then(relay::Disconnect(relay::Via))
-    .then(relay::SendFresh(relay::Datagram, relay::SubscribedScope))
-    .expect(relay::state.lastSend.egress == relay::Direct)
+    .then(ExpectEgress(relay::Datagram, relay::SubscribedScope, relay::Direct))
     .then(relay::Disconnect(relay::Direct))
     .expect(not(relay::state.subscribed) and relay::state.egress == relay::NoPath)
     .then(relay::Restore(relay::Via))
@@ -34,8 +33,6 @@ module RelayFailoverTest {
 
   run sameTrackNameDoesNotCrossScopesTest = relay::init
     .then(relay::Disconnect(relay::Direct))
-    .then(relay::SendFresh(relay::Datagram, relay::OtherScope))
-    .expect(relay::state.lastSend.egress == relay::NoPath)
-    .then(relay::SendFresh(relay::NewSubgroup, relay::OtherScope))
-    .expect(relay::state.lastSend.egress == relay::NoPath)
+    .then(ExpectEgress(relay::Datagram, relay::OtherScope, relay::NoPath))
+    .then(ExpectEgress(relay::NewSubgroup, relay::OtherScope, relay::NoPath))
 }

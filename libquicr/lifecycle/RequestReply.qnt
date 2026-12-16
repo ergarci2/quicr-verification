@@ -9,7 +9,8 @@ module RequestReply {
   type RequestPhase = Idle | Pending | ResolvedLive | ResolvedAfterClose
   type ReplyKind = Ok | Error
   type ReplyTarget = RequestStream | ControlStream
-  type Reply = NoReply | SentReply ({ kind: ReplyKind, target: ReplyTarget, live: bool, open: bool })
+  type ReplyDetails = { kind: ReplyKind, target: ReplyTarget, live: bool, open: bool }
+  type Reply = NoReply | SentReply (ReplyDetails)
 
   const GuardLateErrors: bool
   const DropSuccessReply: bool
@@ -120,20 +121,16 @@ module RequestReply {
   val LiveSuccessSendsOk = phase == ResolvedLive and Outcome == Success implies
     reply == SentReply({ kind: Ok, target: RequestStream, live: true, open: true })
 
-  val NoReplyAfterClose = match reply {
+  pure def whenSent(reply: Reply, check: (ReplyDetails) => bool): bool = match reply {
     | NoReply => true
-    | SentReply (details) => details.live
+    | SentReply (details) => check(details)
   }
 
-  val ReplyOnRequestStream = match reply {
-    | NoReply => true
-    | SentReply (details) => details.target == RequestStream
-  }
+  val NoReplyAfterClose = whenSent(reply, details => details.live)
 
-  val NoSendOnClosedStream = match reply {
-    | NoReply => true
-    | SentReply (details) => details.open
-  }
+  val ReplyOnRequestStream = whenSent(reply, details => details.target == RequestStream)
+
+  val NoSendOnClosedStream = whenSent(reply, details => details.open)
 
   val NoControlFinFromRequestError = not(controlFinAttempted)
 }

@@ -1,4 +1,6 @@
 module DatagramDelivery {
+  import Lists as lists from "../../common/Lists"
+
   type SendDetails = { id: int, at: int, capacity: int, eligible: Set[int] }
   type CallbackResult = NoSend | Sent (SendDetails)
 
@@ -40,95 +42,66 @@ module DatagramDelivery {
 
   pure def Ttl(id) = (if (id == 1) 4 else if (id == 2) 3 else 1)
 
-  var insertedAt: int -> int
-  var now: int
-  var expired: Set[int]
-  var queued: int -> List[int]
-  var sent: Set[int]
-  var enqueued: Set[int]
-
-  var firstTiedEnqueue: int
-  var lastCallback: CallbackResult
-  var markPending: bool
-  var ready: bool
-
-  val stateVars = (now, queued, enqueued, sent, expired, insertedAt, firstTiedEnqueue, markPending, ready, lastCallback)
+  var state: {
+    now: int, queued: int -> List[int], enqueued: Set[int], sent: Set[int], expired: Set[int],
+    insertedAt: int -> int, firstTiedEnqueue: int, markPending: bool, ready: bool, lastCallback: CallbackResult
+  }
 
   val QueuedIds = Priorities.fold(Set(), (ids, priority) => {
-    val bucket = queued.get(priority)
-    ids.union(bucket.indices().map(i => bucket[i]))
+    val bucket = state.queued.get(priority)
+    ids.union(lists::elements(bucket))
   })
 
-  action init = all {
-    now' = 0,
-    queued' = Priorities.mapBy(priority => []),
-    enqueued' = Set(),
-    sent' = Set(),
-    expired' = Set(),
-    insertedAt' = Objects.mapBy(id => 0),
-    firstTiedEnqueue' = NoObject,
-    markPending' = false,
-    ready' = false,
-    lastCallback' = NoSend
+  action init = state' = {
+    now: 0,
+    queued: Priorities.mapBy(priority => []),
+    enqueued: Set(),
+    sent: Set(),
+    expired: Set(),
+    insertedAt: Objects.mapBy(id => 0),
+    firstTiedEnqueue: NoObject,
+    markPending: false,
+    ready: false,
+    lastCallback: NoSend
   }
 
   action Enqueue(id) = all {
-    id.in(Objects.exclude(enqueued)),
-    queued' = queued.set(Priority(id), queued.get(Priority(id)).append(id)),
-    enqueued' = enqueued.union(Set(id)),
-    insertedAt' = insertedAt.set(id, now),
-    // Record the first tied enqueue independently of the queue's ordering.
-    firstTiedEnqueue' = if (TiePriorities and id.in(TiedObjects) and firstTiedEnqueue == NoObject)
-      id
-    else firstTiedEnqueue,
-    markPending' = (markPending or QueuedIds == Set()),
-    now' = now,
-    sent' = sent,
-    expired' = expired,
-    ready' = ready,
-    lastCallback' = lastCallback
+    id.in(Objects.exclude(state.enqueued)),
+    state' = {
+      ...state,
+      queued: state.queued.set(Priority(id), state.queued.get(Priority(id)).append(id)),
+      enqueued: state.enqueued.union(Set(id)),
+      insertedAt: state.insertedAt.set(id, state.now),
+      // Record the first tied enqueue independently of the queue's ordering.
+      firstTiedEnqueue: if (TiePriorities and id.in(TiedObjects) and state.firstTiedEnqueue == NoObject)
+        id
+      else state.firstTiedEnqueue,
+      markPending: (state.markPending or QueuedIds == Set())
+    }
   }
 
   action ProcessMark = all {
-    markPending,
-    markPending' = false,
-    ready' = true,
-    now' = now,
-    queued' = queued,
-    enqueued' = enqueued,
-    sent' = sent,
-    expired' = expired,
-    insertedAt' = insertedAt,
-    firstTiedEnqueue' = firstTiedEnqueue,
-    lastCallback' = lastCallback
+    state.markPending,
+    state' = { ...state, markPending: false, ready: true }
   }
 
   action Tick = all {
-    now < MaxTime,
-    now' = now + 1,
-    queued' = queued,
-    enqueued' = enqueued,
-    sent' = sent,
-    expired' = expired,
-    insertedAt' = insertedAt,
-    firstTiedEnqueue' = firstTiedEnqueue,
-    markPending' = markPending,
-    ready' = ready,
-    lastCallback' = lastCallback
+    state.now < MaxTime,
+    state' = { ...state, now: state.now + 1 }
   }
 
   // EnqueueDatagram uses one group for all datagrams. Each priority bucket
   // retains insertion order. A callback removes expired objects, selects the
   // first live bucket, and retries its head if the packet is too small.
   action Callback(capacity) = all {
-    ready,
+    state.ready,
     capacity.in(0.to(MaxPacket)),
     {
       val dead = if (UseExpiryGuard)
-        QueuedIds.filter(id => now >= insertedAt.get(id) + Ttl(id))
+        QueuedIds.filter(id => state.now >= state.insertedAt.get(id) + Ttl(id))
       else Set()
       val eligible = QueuedIds.exclude(dead)
-      val live = Priorities.mapBy(priority => queued.get(priority).select(id => not(id.in(dead))))
+      val live = Priorities.mapBy(priority => state.queued.get(priority).select(id => not(id.in(dead))))
       val bestBucket = if (eligible == Set()) [] else {
         val priorities = eligible.map(id => Priority(id))
         val bestPriority = priorities.filter(p => priorities.forall(other => p <= other)).chooseSome()
@@ -140,23 +113,19 @@ module DatagramDelivery {
       val tooLarge = selected != NoObject and Bytes(selected) > capacity
       val lose = tooLarge and DropOversize
       val transmit = selected != NoObject and not(tooLarge)
-      all {
-        queued' = if (transmit or lose)
+      state' = {
+        ...state,
+        queued: if (transmit or lose)
           live.set(Priority(selected), bestBucket.select(id => id != selected))
         else live,
-        expired' = expired.union(dead),
-        sent' = (if (transmit) sent.union(Set(selected)) else sent),
-        ready' = eligible != Set(),
-        lastCallback' = if (transmit)
-          Sent({ id: selected, at: now, capacity: capacity, eligible: eligible })
+        expired: state.expired.union(dead),
+        sent: (if (transmit) state.sent.union(Set(selected)) else state.sent),
+        ready: eligible != Set(),
+        lastCallback: if (transmit)
+          Sent({ id: selected, at: state.now, capacity: capacity, eligible: eligible })
         else NoSend
       }
-    },
-    now' = now,
-    enqueued' = enqueued,
-    insertedAt' = insertedAt,
-    firstTiedEnqueue' = firstTiedEnqueue,
-    markPending' = markPending
+    }
   }
 
   action SendAtMax = Callback(MaxPacket)
@@ -175,33 +144,33 @@ module DatagramDelivery {
   }
 
   temporal FairSpecFairness = and {
-    ProcessMark.weakFair(stateVars),
-    SendAtMax.weakFair(stateVars)
+    ProcessMark.weakFair(state),
+    SendAtMax.weakFair(state)
   }
 
   val TypeOK = and {
-    now.in(0.to(MaxTime)),
-    queued.keys() == Priorities,
+    state.now.in(0.to(MaxTime)),
+    state.queued.keys() == Priorities,
     Priorities.forall(priority => {
-      val bucket = queued.get(priority)
-      val ids = bucket.indices().map(i => bucket[i])
+      val bucket = state.queued.get(priority)
+      val ids = lists::elements(bucket)
       and {
         ids.subseteq(Objects),
         ids.size() == bucket.length(),
         ids.forall(id => Priority(id) == priority)
       }
     }),
-    enqueued.subseteq(Objects),
-    sent.subseteq(Objects),
-    expired.subseteq(Objects),
-    firstTiedEnqueue.in(TiedObjects.union(Set(NoObject))),
+    state.enqueued.subseteq(Objects),
+    state.sent.subseteq(Objects),
+    state.expired.subseteq(Objects),
+    state.firstTiedEnqueue.in(TiedObjects.union(Set(NoObject))),
     and {
-      insertedAt.keys() == Objects,
-      Objects.forall(i => insertedAt.get(i).in(0.to(MaxTime)))
+      state.insertedAt.keys() == Objects,
+      Objects.forall(i => state.insertedAt.get(i).in(0.to(MaxTime)))
     },
-    markPending.in(Bool),
-    ready.in(Bool),
-    match lastCallback {
+    state.markPending.in(Bool),
+    state.ready.in(Bool),
+    match state.lastCallback {
       | NoSend => true
       | Sent (details) => and {
         details.id.in(Objects),
@@ -213,38 +182,38 @@ module DatagramDelivery {
     }
   }
 
-  val NoSilentLoss = enqueued == QueuedIds.union(sent).union(expired)
+  val NoSilentLoss = state.enqueued == QueuedIds.union(state.sent).union(state.expired)
 
-  val NoDoubleResolution = sent.intersect(expired) == Set()
+  val NoDoubleResolution = state.sent.intersect(state.expired) == Set()
 
-  val NoExpiredSend = match lastCallback {
+  val NoExpiredSend = match state.lastCallback {
     | NoSend => true
-    | Sent (details) => details.at < insertedAt.get(details.id) + Ttl(details.id)
+    | Sent (details) => details.at < state.insertedAt.get(details.id) + Ttl(details.id)
   }
 
-  val FitsPacket = match lastCallback {
+  val FitsPacket = match state.lastCallback {
     | NoSend => true
     | Sent (details) => Bytes(details.id) <= details.capacity
   }
 
-  val PriorityOrder = match lastCallback {
+  val PriorityOrder = match state.lastCallback {
     | NoSend => true
     | Sent (details) => details.eligible.forall(id => Priority(details.id) <= Priority(id))
   }
 
   val FifoWithinPriority = if (TiePriorities) and {
     {
-      val bucket = queued.get(TiePriority)
-      if (bucket.length() < 2) true else bucket.head() == firstTiedEnqueue
+      val bucket = state.queued.get(TiePriority)
+      if (bucket.length() < 2) true else bucket.head() == state.firstTiedEnqueue
     },
-    match lastCallback {
+    match state.lastCallback {
       | NoSend => true
       | Sent (details) =>
-      (details.id.in(TiedObjects) and firstTiedEnqueue.in(details.eligible)) implies details.id == firstTiedEnqueue
+      (details.id.in(TiedObjects) and state.firstTiedEnqueue.in(details.eligible)) implies details.id == state.firstTiedEnqueue
     }
   } else true
 
-  val MarkCoversQueued = QueuedIds != Set() implies ready or markPending
+  val MarkCoversQueued = QueuedIds != Set() implies state.ready or state.markPending
 
-  temporal EventuallyResolved = Objects.forall(id => always(id.in(enqueued) implies eventually(id.in(sent.union(expired)))))
+  temporal EventuallyResolved = Objects.forall(id => always(id.in(state.enqueued) implies eventually(id.in(state.sent.union(state.expired)))))
 }

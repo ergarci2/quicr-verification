@@ -59,30 +59,16 @@ module LengthPrefixedReceive {
 
   // DecodeBytes checks the complete length-prefixed value before popping any
   // bytes. EagerHeaderPop is a negative control that removes this guard.
-  action TryDecode = all {
-    completed < 2,
-    received > consumed,
-    any {
-      all {
-        CanComplete,
-        consumed' = consumed + CurrentSize,
-        completed' = completed + 1,
-        outputs' = outputs.append(completed + 1)
-      },
-      all {
-        (not(CanComplete) and EagerHeaderPop) and CanReadPrefix,
-        consumed' = consumed + CurrentPrefix,
-        completed' = completed,
-        outputs' = outputs
-      },
-      all {
-        not(CanComplete) and (not(EagerHeaderPop) or not(CanReadPrefix)),
-        consumed' = consumed,
-        completed' = completed,
-        outputs' = outputs
-      }
-    },
-    received' = received
+  action TryDecode = {
+    val bytes = if (CanComplete) CurrentSize else if (EagerHeaderPop and CanReadPrefix) CurrentPrefix else 0
+    all {
+      completed < 2,
+      received > consumed,
+      consumed' = consumed + bytes,
+      completed' = if (CanComplete) completed + 1 else completed,
+      outputs' = if (CanComplete) outputs.append(completed + 1) else outputs,
+      received' = received
+    }
   }
 
   action step = any {

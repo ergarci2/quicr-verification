@@ -4,6 +4,10 @@ module InviteRedemption {
 
   type Redemption = { invite: int, user: int }
 
+  pure val Invites = Set(1, 2)
+  pure val Users = Set(1, 2)
+  pure val Attempts = Set(1, 2)
+
   var second: Redemption
   var waiting: Set[int]
   var checked: Set[int]
@@ -15,14 +19,14 @@ module InviteRedemption {
 
   // Both requests pass the route-level use check on a fresh invite.
   action init = {
-    nondet secondInvite = oneOf(Set(1, 2))
-    nondet secondUser = oneOf(Set(1, 2))
+    nondet secondInvite = Invites.oneOf()
+    nondet secondUser = Users.oneOf()
     all {
       second' = { invite: secondInvite, user: secondUser },
-      waiting' = Set(1, 2),
+      waiting' = Attempts,
       checked' = Set(),
       members' = Set(),
-      uses' = Map(1 -> 0, 2 -> 0),
+      uses' = Invites.mapBy(_ => 0),
     }
   }
 
@@ -59,14 +63,14 @@ module InviteRedemption {
   }
 
   action step = {
-    nondet id = oneOf(Set(1, 2))
+    nondet id = Attempts.oneOf()
     any {
       check(id),
       commit(id),
     }
   }
 
-  val InviteUseLimitRespected = uses.get(1) <= 1 and uses.get(2) <= 1
+  val InviteUseLimitRespected = Invites.forall(invite => uses.get(invite) <= 1)
 
-  val OnlyNewMembersConsumeUse = uses.get(1) + uses.get(2) == members.size()
+  val OnlyNewMembersConsumeUse = Invites.fold(0, (sum, invite) => sum + uses.get(invite)) == members.size()
 }

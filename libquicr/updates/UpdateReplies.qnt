@@ -1,4 +1,6 @@
 module UpdateReplies {
+  import SetFunctions as sets from "../../common/SetFunctions"
+
   type HandlerState = Live | ClosedAt (int)
 
   // The update IDs are ghost labels. REQUEST_OK and REQUEST_ERROR do not carry
@@ -16,70 +18,57 @@ module UpdateReplies {
 
   pure val UpdateIds = 1.to(2)
 
-  var pendingWire: List[int]
-  var received: int
-  var handler: HandlerState
-  var wireReplies: List[int]
-  var resolved: Set[int]
+  var state: {
+    received: int, resolved: Set[int], pendingWire: List[int], wireReplies: List[int], handler: HandlerState
+  }
 
-  val stateVars = (received, resolved, pendingWire, wireReplies, handler)
-
-  action init = all {
-    received' = 0,
-    resolved' = Set(),
-    pendingWire' = [],
-    wireReplies' = [],
-    handler' = Live
+  action init = state' = {
+    received: 0,
+    resolved: Set(),
+    pendingWire: [],
+    wireReplies: [],
+    handler: Live
   }
 
   // Built-in handlers return immediately. A deferred override can
   // leave update 1 outstanding while update 2 arrives.
   action Receive = all {
-    handler == Live,
-    received < 2,
-    DeferredReplies or received == wireReplies.length(),
-    received' = received + 1,
-    resolved' = resolved,
-    pendingWire' = pendingWire,
-    wireReplies' = wireReplies,
-    handler' = handler
+    state.handler == Live,
+    state.received < 2,
+    DeferredReplies or state.received == state.wireReplies.length(),
+    state' = { ...state, received: state.received + 1 }
   }
 
   action Resolve = {
     nondet id = UpdateIds.oneOf()
     all {
-      id <= received,
-      not(id.in(resolved)),
-      resolved' = resolved.union(Set(id)),
-      pendingWire' = (if (handler == Live and not(OrderedReplies)) pendingWire.append(id) else pendingWire),
-      received' = received,
-      wireReplies' = wireReplies,
-      handler' = handler
+      id <= state.received,
+      not(id.in(state.resolved)),
+      state' = { ...state,
+        resolved: state.resolved.union(Set(id)),
+        pendingWire: if (state.handler == Live and not(OrderedReplies)) state.pendingWire.append(id) else state.pendingWire }
     }
   }
 
   // A guard implementation holds an early result until every preceding update
   // has a response ready. This is a negative control, not pinned source code.
-  action FlushInOrder = all {
-    OrderedReplies,
-    handler == Live,
-    wireReplies.length() + pendingWire.length() < received,
-    (wireReplies.length() + pendingWire.length() + 1).in(resolved),
-    pendingWire' = pendingWire.append(wireReplies.length() + pendingWire.length() + 1),
-    received' = received,
-    resolved' = resolved,
-    wireReplies' = wireReplies,
-    handler' = handler
+  action FlushInOrder = {
+    val nextId = state.wireReplies.length() + state.pendingWire.length() + 1
+    all {
+      OrderedReplies,
+      state.handler == Live,
+      nextId <= state.received,
+      nextId.in(state.resolved),
+      state' = { ...state, pendingWire: state.pendingWire.append(nextId) }
+    }
   }
 
   action SendReply = all {
-    handler == Live,
-    pendingWire.length() > 0,
-    wireReplies' = wireReplies.append(pendingWire.head()),
-    pendingWire' = pendingWire.tail(),
-    received' = received,
-    resolved' = resolved,
-    handler' = handler
+    state.handler == Live,
+    state.pendingWire.length() > 0,
+    state' = { ...state,
+      wireReplies: state.wireReplies.append(state.pendingWire.head()),
+      pendingWire: state.pendingWire.tail() }
   }
 
   // The continuation at session.cpp:4955-4969 drops a result after its parent
@@ -87,14 +76,10 @@ module UpdateReplies {
   // only before a queued send.
   action CloseHandler = all {
     AllowClose,
-    handler == Live,
-    received > 0,
-    pendingWire.length() == 0,
-    handler' = ClosedAt(wireReplies.length()),
-    received' = received,
-    resolved' = resolved,
-    pendingWire' = pendingWire,
-    wireReplies' = wireReplies
+    state.handler == Live,
+    state.received > 0,
+    state.pendingWire.length() == 0,
+    state' = { ...state, handler: ClosedAt(state.wireReplies.length()) }
   }
 
   action step = any {
@@ -106,38 +91,36 @@ module UpdateReplies {
   }
 
   temporal SpecFairness = and {
-    Receive.weakFair(stateVars),
-    Resolve.weakFair(stateVars),
-    FlushInOrder.weakFair(stateVars),
-    SendReply.weakFair(stateVars)
+    Receive.weakFair(state),
+    Resolve.weakFair(state),
+    FlushInOrder.weakFair(state),
+    SendReply.weakFair(state)
   }
 
   val TypeOK = and {
-    received.in(0.to(2)),
-    resolved.subseteq(UpdateIds),
-    pendingWire.indices().forall(i => pendingWire[i].in(UpdateIds)),
-    wireReplies.indices().forall(i => wireReplies[i].in(UpdateIds)),
-    match handler {
+    state.received.in(0.to(2)),
+    state.resolved.subseteq(UpdateIds),
+    state.pendingWire.indices().forall(i => state.pendingWire[i].in(UpdateIds)),
+    state.wireReplies.indices().forall(i => state.wireReplies[i].in(UpdateIds)),
+    match state.handler {
       | Live => true
       | ClosedAt (count) => count.in(0.to(2))
     }
   }
 
-  val NoDuplicateReply = 1.to(wireReplies.length()).forall(i =>
-    1.to(wireReplies.length()).forall(j => i != j implies wireReplies[i - 1] != wireReplies[j - 1])
-  )
+  val NoDuplicateReply = state.wireReplies.indices().sets::isInjective(i => state.wireReplies[i])
 
-  val NoReplyAfterClose = match handler {
+  val NoReplyAfterClose = match state.handler {
     | Live => true
-    | ClosedAt (count) => wireReplies.length() == count
+    | ClosedAt (count) => state.wireReplies.length() == count
   }
 
   // This checks FIFO pairing, assuming no coalescing and two distinct replies.
   // It is intentionally a conditional interoperability property, not a claim
   // that the wire carries an explicit update ID.
-  val WireRepliesInRequestOrder = 1.to(wireReplies.length()).forall(i => wireReplies[i - 1] == i)
+  val WireRepliesInRequestOrder = state.wireReplies.indices().forall(i => state.wireReplies[i] == i + 1)
 
-  val Quiescent = handler != Live or received == 2 and wireReplies.length() == 2
+  val Quiescent = state.handler != Live or state.received == 2 and state.wireReplies.length() == 2
 
   temporal EventuallyQuiescent = eventually(Quiescent)
 }

@@ -48,16 +48,10 @@ module RoomTokenPolicy {
     (membership != Publisher or role != SubscribeOnly)
     and (membership != Subscriber or role == SubscribeOnly)
 
-  pure def publishPrefixes(scopes: RoomScopes): Set[str] = match scopes {
-    | Legacy => Set("room")
-    | Mixed => Set("camera", "shared")
-    | SubscribeOnlyScope => Set()
-  }
-
-  pure def subscribePrefixes(scopes: RoomScopes): Set[str] = match scopes {
-    | Legacy => Set("room")
-    | Mixed => Set("slides", "shared")
-    | SubscribeOnlyScope => Set("slides")
+  pure def scopeAccess(scopes: RoomScopes): { publish: Set[str], subscribe: Set[str] } = match scopes {
+    | Legacy => { publish: Set("room"), subscribe: Set("room") }
+    | Mixed => { publish: Set("camera", "shared"), subscribe: Set("slides", "shared") }
+    | SubscribeOnlyScope => { publish: Set(), subscribe: Set("slides") }
   }
 
   pure val publishActions = Set("PUBLISH_NAMESPACE", "PUBLISH")
@@ -68,16 +62,15 @@ module RoomTokenPolicy {
     tuples(prefixes, actions)
 
   pure def mint(req: Request, role: Role, ignoreScopeAccess: bool): Token = {
-    val publish = publishPrefixes(req.roomScopes)
-    val subscribe = subscribePrefixes(req.roomScopes)
+    val access = scopeAccess(req.roomScopes)
     val publishGrants =
     if (role == SubscribeOnly) Set()
-    else scopeActions(if (ignoreScopeAccess) publish.union(subscribe) else publish, publishActions)
+    else scopeActions(if (ignoreScopeAccess) access.publish.union(access.subscribe) else access.publish, publishActions)
     val subscribeActions =
     if (req.profile == C4m02) baseSubscribeActions.union(extendedSubscribeActions)
     else baseSubscribeActions
     val subscribeGrants =
-    if (role == PublishOnly) Set() else scopeActions(subscribe, subscribeActions)
+    if (role == PublishOnly) Set() else scopeActions(access.subscribe, subscribeActions)
     {
       role: role,
       setup: true,
@@ -131,90 +124,72 @@ module RoomTokenPolicy {
     outcome' = evaluate(request, IgnoreScopeAccess),
   }
 
-  val EntryAndRolePolicy = match outcome {
+  pure def whenMinted(result: Outcome, satisfies: (Token) => bool): bool = match result {
     | Pending => true
     | Denied => true
-    | Minted (token) => and {
-      request.identity == Anonymous implies request.visibility == Public,
-      request.visibility == Private implies request.membership != Nonmember,
-      request.visibility == Authenticated and request.membership == Nonmember
-      implies request.identity == SignedIn,
-      request.membership == Subscriber implies token.role == SubscribeOnly,
-      request.membership == Publisher implies token.role != SubscribeOnly,
-      request.role != DefaultRole implies token.role == request.role,
-      request.role == DefaultRole implies match request.membership {
-        | Subscriber => token.role == SubscribeOnly
-        | Publisher => token.role == PublishOnly
-        | Admin => token.role == PubSub
-        | Nonmember => token.role == PubSub
-      },
-    }
+    | Minted (token) => satisfies(token)
   }
 
-  val PublishWithinRoomScope = match outcome {
-    | Pending => true
-    | Denied => true
-    | Minted (token) =>
+  val EntryAndRolePolicy = whenMinted(outcome, token => and {
+    request.identity == Anonymous implies request.visibility == Public,
+    request.visibility == Private implies request.membership != Nonmember,
+    request.visibility == Authenticated and request.membership == Nonmember
+    implies request.identity == SignedIn,
+    request.membership == Subscriber implies token.role == SubscribeOnly,
+    request.membership == Publisher implies token.role != SubscribeOnly,
+    request.role != DefaultRole implies token.role == request.role,
+    request.role == DefaultRole implies match request.membership {
+      | Subscriber => token.role == SubscribeOnly
+      | Publisher => token.role == PublishOnly
+      | Admin => token.role == PubSub
+      | Nonmember => token.role == PubSub
+    },
+  })
+
+  val PublishWithinRoomScope = whenMinted(outcome, token =>
     token.grants.filter(grant => publishActions.contains(grant._2))
-    .forall(grant => publishPrefixes(request.roomScopes).contains(grant._1))
-  }
+    .forall(grant => scopeAccess(request.roomScopes).publish.contains(grant._1)))
 
-  val SubscriptionWithinRoomScope = match outcome {
-    | Pending => true
-    | Denied => true
-    | Minted (token) =>
+  val SubscriptionWithinRoomScope = whenMinted(outcome, token =>
     token.grants.filter(grant => not(publishActions.contains(grant._2)))
-    .forall(grant => subscribePrefixes(request.roomScopes).contains(grant._1))
-  }
+    .forall(grant => scopeAccess(request.roomScopes).subscribe.contains(grant._1)))
 
-  val ProfileAndLifetime = match outcome {
-    | Pending => true
-    | Denied => true
-    | Minted (token) => and {
-      request.compatibleRelay,
-      token.reval == request.reval,
-      token.reval implies request.profile == C4m02,
-      token.lifetime >= 10 and token.lifetime <= defaultLifetime,
-      request.lifetime.in(Set(10, 15)) implies token.lifetime == request.lifetime,
-      request.lifetime.in(Set(unspecifiedLifetime, 60)) implies token.lifetime == defaultLifetime,
-      not(request.lifetime == 9),
-    }
-  }
+  val ProfileAndLifetime = whenMinted(outcome, token => and {
+    request.compatibleRelay,
+    token.reval == request.reval,
+    token.reval implies request.profile == C4m02,
+    token.lifetime >= 10 and token.lifetime <= defaultLifetime,
+    request.lifetime.in(Set(10, 15)) implies token.lifetime == request.lifetime,
+    request.lifetime.in(Set(unspecifiedLifetime, 60)) implies token.lifetime == defaultLifetime,
+    not(request.lifetime == 9),
+  })
 
   // Keep the allowed action names independent of the minting bundles.
-  val GrantActionsAreAllowed = match outcome {
-    | Pending => true
-    | Denied => true
-    | Minted (token) => {
-      val allowed = Set(
-        "PUBLISH_NAMESPACE", "PUBLISH",
-        "SUBSCRIBE_NAMESPACE", "SUBSCRIBE", "FETCH",
-        "REQUEST_UPDATE", "TRACK_STATUS", "SUBSCRIBE_TRACKS",
-      )
-      token.grants.forall(grant => grant._2.in(allowed))
-    }
-  }
+  val GrantActionsAreAllowed = whenMinted(outcome, token => {
+    val allowed = Set(
+      "PUBLISH_NAMESPACE", "PUBLISH",
+      "SUBSCRIBE_NAMESPACE", "SUBSCRIBE", "FETCH",
+      "REQUEST_UPDATE", "TRACK_STATUS", "SUBSCRIBE_TRACKS",
+    )
+    token.grants.forall(grant => grant._2.in(allowed))
+  })
+
+  pure def includesGrants(grants: Set[(str, str)], prefixes: Set[str], actions: Set[str]): bool =
+    prefixes.forall(prefix => actions.forall(operation => grants.contains((prefix, operation))))
 
   // Check which operations survive the intersection, including setup-only tokens.
-  val RoleAndProfileActions = match outcome {
-    | Pending => true
-    | Denied => true
-    | Minted (token) => and {
-      token.setup,
-      token.role == SubscribeOnly implies
-      token.grants.forall(grant => not(publishActions.contains(grant._2))),
-      token.role == PublishOnly implies token.grants.forall(grant => publishActions.contains(grant._2)),
-      token.role != SubscribeOnly implies
-      publishPrefixes(request.roomScopes).forall(prefix =>
-        publishActions.forall(operation => token.grants.contains((prefix, operation)))),
-      token.role != PublishOnly implies
-      subscribePrefixes(request.roomScopes).forall(prefix =>
-        baseSubscribeActions.forall(operation => token.grants.contains((prefix, operation)))),
-      request.profile == C4m01 implies
-      token.grants.forall(grant => not(extendedSubscribeActions.contains(grant._2))),
-      request.profile == C4m02 and token.role != PublishOnly implies
-      subscribePrefixes(request.roomScopes).forall(prefix =>
-        extendedSubscribeActions.forall(operation => token.grants.contains((prefix, operation)))),
-    }
-  }
+  val RoleAndProfileActions = whenMinted(outcome, token => and {
+    token.setup,
+    token.role == SubscribeOnly implies
+    token.grants.forall(grant => not(publishActions.contains(grant._2))),
+    token.role == PublishOnly implies token.grants.forall(grant => publishActions.contains(grant._2)),
+    token.role != SubscribeOnly implies
+    includesGrants(token.grants, scopeAccess(request.roomScopes).publish, publishActions),
+    token.role != PublishOnly implies
+    includesGrants(token.grants, scopeAccess(request.roomScopes).subscribe, baseSubscribeActions),
+    request.profile == C4m01 implies
+    token.grants.forall(grant => not(extendedSubscribeActions.contains(grant._2))),
+    request.profile == C4m02 and token.role != PublishOnly implies
+    includesGrants(token.grants, scopeAccess(request.roomScopes).subscribe, extendedSubscribeActions),
+  })
 }

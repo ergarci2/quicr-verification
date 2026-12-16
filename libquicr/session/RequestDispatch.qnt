@@ -1,4 +1,6 @@
 module RequestDispatch {
+  import RequestIds as ids from "../../common/RequestIds"
+
   const ValidateIncomingId: bool
   const RejectLiveDuplicate: bool
   const MatchReplyConnection: bool
@@ -26,8 +28,9 @@ module RequestDispatch {
 
   action Receive(r) = {
     val identity = (r.conn, r.id)
-    val invalid = r.id % 2 != 0 or identity.in(state.seen)
-    val invalidIdError = ValidateIncomingId and invalid
+    val reused = identity.in(state.seen)
+    val invalid = r.id % 2 != 0 or reused
+    val invalidIdError = ValidateIncomingId and (not(ids::hasParity(r.id, ids::ClientStart)) or reused)
     val liveDuplicate = state.active.exists(a => (a.conn, a.id) == identity)
     val accept = not(invalidIdError or (RejectLiveDuplicate and liveDuplicate))
     all {

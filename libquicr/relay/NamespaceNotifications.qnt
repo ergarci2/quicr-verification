@@ -1,4 +1,6 @@
 module NamespaceNotifications {
+  import Lists as lists from "../../common/Lists"
+
   type Phase = Unannounced | Announced | Withdrawn
   type Delivery = (int, int, List[str])
 
@@ -13,7 +15,7 @@ module NamespaceNotifications {
   )
 
   pure val Deliveries = Requests.filter(request =>
-    request.discovery and PublishedNamespace.slice(0, request.prefix.length()) == request.prefix
+    request.discovery and lists::hasPrefix(PublishedNamespace, request.prefix)
   ).map(request =>
     (request.session, request.stream, PublishedNamespace.slice(request.prefix.length(), PublishedNamespace.length()))
   )

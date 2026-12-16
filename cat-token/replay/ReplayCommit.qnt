@@ -1,4 +1,6 @@
 module ReplayCommit {
+  import SetFunctions as sets from "../../common/SetFunctions"
+
   type Phase = Idle | AtJti | AtCti | PrecommitRejected | JtiRejected | CtiFailed | CtiReplayRejected | Accepted | ReuseReported
   type Attempt = { proof: int, phase: Phase }
   type ReplayState = { attempts: int -> Attempt, proofs: Set[int], ctiWriter: int }
@@ -89,7 +91,7 @@ module ReplayCommit {
   })
   val AcceptedProofsAreUnique = {
     val accepted = Requests.filter(id => state.attempts.get(id).phase.in(ProofAcceptedPhases))
-    accepted.map(id => state.attempts.get(id).proof).size() == accepted.size()
+    sets::isInjective(accepted, id => state.attempts.get(id).proof)
   }
   val ProhibitedCtiAcceptedOnce = (ReplayMode == "prohibited") implies
     Requests.filter(id => state.attempts.get(id).phase.in(AcceptedPhases)).size() <= 1

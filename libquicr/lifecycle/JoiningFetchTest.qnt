@@ -5,7 +5,7 @@ module JoiningFetchTest {
     .then(joining::OpenSubscription)
     .then(joining::ReceiveJoiningFetch)
     .then(joining::CloseSubscription)
-    .expect(not(joining::parentOpen) and joining::joinPhase == joining::Pending and joining::fetchRegistered)
+    .expect(not(joining::state.parentOpen) and joining::state.joinPhase == joining::Pending and joining::state.fetchRegistered)
     .then(joining::ResolveJoiningFetch)
-    .expect(joining::joinPhase == joining::Resolved and joining::fetchOk and joining::SuccessRequiresLiveFetch)
+    .expect(joining::state.joinPhase == joining::Resolved and joining::state.fetchOk and joining::SuccessRequiresLiveFetch)
 }

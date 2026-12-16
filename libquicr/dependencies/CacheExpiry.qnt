@@ -1,4 +1,6 @@
 module CacheExpiry {
+  import ExpiryRing as ring from "../../common/ExpiryRing"
+
   type Registration = NoRegistration | Inserted ({ generation: int, at: int })
 
   const Ttl: int
@@ -9,10 +11,7 @@ module CacheExpiry {
   const MaxTime: int
 
   pure val Assumptions = and {
-    Interval > 0,
-    Duration >= 0,
-    Duration > Interval,
-    Duration % Interval == 0,
+    ring::validGeometry(Duration, Interval),
     Ttl >= 0,
     Ttl >= Interval,
     Ttl <= Duration,
@@ -25,7 +24,7 @@ module CacheExpiry {
 
   pure val BucketCount = Duration / Interval + (if (CurrentAlgorithm) 1 else 0)
 
-  pure val Slots = 0.to(BucketCount - 1)
+  pure val Slots = ring::slots(BucketCount)
 
   pure val Generations = Set(1, 2)
 
@@ -58,20 +57,12 @@ module CacheExpiry {
 
   val AdvancedAnchor = (if (CurrentAlgorithm) anchor + Delta * Interval else now)
 
-  val Cleared = (if (Delta == 0)
-    Set()
-  else
-    (if (Delta >= BucketCount)
-      Slots
-    else
-      0.to(Delta - 1).map(step => (bucketIndex + step) % BucketCount)))
+  val AdvancedRing = ring::advance(bucketIndex, Delta, BucketCount)
 
-  val AdvancedEntries = Slots.mapBy(slot => (if (slot.in(Cleared)) Set() else entries.get(slot)))
+  val AdvancedEntries = Slots.mapBy(slot => (if (slot.in(AdvancedRing.cleared)) Set() else entries.get(slot)))
 
   // Expiry erases by key, so an older generation's bucket can erase the current value.
-  val AdvancedPresent = present and not(Cleared.exists(slot => entries.get(slot) != Set()))
-
-  val AdvancedIndex = (if (Delta >= BucketCount) 0 else (bucketIndex + Delta) % BucketCount)
+  val AdvancedPresent = present and not(AdvancedRing.cleared.exists(slot => entries.get(slot) != Set()))
 
   action Tick = all {
     now < MaxTime,
@@ -86,7 +77,7 @@ module CacheExpiry {
 
   action Read = all {
     anchor' = AdvancedAnchor,
-    bucketIndex' = AdvancedIndex,
+    bucketIndex' = AdvancedRing.index,
     entries' = AdvancedEntries,
     present' = AdvancedPresent,
     lastRead' = true,
@@ -102,17 +93,17 @@ module CacheExpiry {
     },
     {
       val intervalsUntilClear = (if (CurrentAlgorithm)
-        (now - AdvancedAnchor + Ttl + (Interval - 1)) / Interval
+        ring::roundedIntervals(now - AdvancedAnchor + Ttl, Interval)
       else
         Ttl / Interval)
-      val destination = (AdvancedIndex + (intervalsUntilClear - 1)) % BucketCount
+      val destination = ring::expirySlot(AdvancedRing.index, intervalsUntilClear, BucketCount)
       all {
         entries' = AdvancedEntries.set(destination, AdvancedEntries.get(destination).union(Set(valueGeneration)))
       }
     },
     now' = now,
     anchor' = AdvancedAnchor,
-    bucketIndex' = AdvancedIndex,
+    bucketIndex' = AdvancedRing.index,
     present' = true,
     registration' = Inserted({ generation: valueGeneration, at: now }),
     lastRead' = false

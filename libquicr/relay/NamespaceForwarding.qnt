@@ -1,4 +1,6 @@
 module NamespaceForwarding {
+  import Lists as lists from "../../common/Lists"
+
   type RequestKind = Publication | Discovery
 
   const Kind: RequestKind
@@ -8,12 +10,8 @@ module NamespaceForwarding {
   pure val Prefix = ["a", "b"]
   pure val Offered = Set(["a"], ["a", "b"], ["a", "b", "c"], ["x", "y", "z"])
 
-  pure def WithinPrefix(namespace) =
-    if (namespace.length() < Prefix.length()) false
-    else namespace.slice(0, Prefix.length()) == Prefix
-
   pure val SentSuffixes = Offered.filter(namespace =>
-    WithinPrefix(namespace) or (AcceptUnmatched and namespace.length() >= Prefix.length())
+    lists::hasPrefix(namespace, Prefix) or (AcceptUnmatched and namespace.length() >= Prefix.length())
   ).map(namespace => namespace.slice(Prefix.length(), namespace.length()))
 
   var replied: bool

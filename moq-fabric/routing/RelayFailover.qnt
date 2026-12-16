@@ -7,7 +7,8 @@ module RelayFailover {
   type Scope = SubscribedScope | OtherScope
   type DataKind = Datagram | NewSubgroup
 
-  pure val AdvertisedSequence = 65535
+  pure val SequenceModulus = 65536
+  pure val AdvertisedSequence = SequenceModulus - 1
   pure val WithdrawnSequence = 0
   pure val Paths = Set(Direct, Via)
 
@@ -53,8 +54,8 @@ module RelayFailover {
   }
 
   pure def SequenceIsNewer(received, stored) = {
-    val distance = (received - stored + 65536) % 65536
-    distance >= 1 and distance <= 32767
+    val distance = (received - stored + SequenceModulus) % SequenceModulus
+    distance > 0 and distance < SequenceModulus / 2
   }
 
   action ReceiveWithdrawal = all {

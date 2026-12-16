@@ -57,25 +57,19 @@ module UpdateFailure {
     streamClosed' = streamClosed
   }
 
-  action WriteMessage = all {
+  action WriteQueued(fin: bool): bool = all {
     not(streamClosed),
     queued != [],
-    queued.head() != Fin,
-    wire' = wire.append(queued.head()),
+    (queued.head() == Fin) == fin,
     queued' = queued.tail(),
-    phase' = phase,
-    streamClosed' = streamClosed
+    streamClosed' = fin,
+    wire' = if (fin) wire else wire.append(queued.head()),
+    phase' = phase
   }
 
-  action WriteFin = all {
-    not(streamClosed),
-    queued != [],
-    queued.head() == Fin,
-    streamClosed' = true,
-    queued' = queued.tail(),
-    phase' = phase,
-    wire' = wire
-  }
+  action WriteMessage = WriteQueued(false)
+
+  action WriteFin = WriteQueued(true)
 
   action step = any {
     RejectUpdate,
@@ -101,7 +95,7 @@ module UpdateFailure {
   val Finished = phase == Queued and queued == []
 
   val OneErrorResponse = {
-    val n = 1.to(wire.length()).filter(i => wire[i - 1] == ErrorReply).size()
+    val n = wire.select(event => event == ErrorReply).length()
     n <= 1 and (Finished implies n == 1)
   }
 

@@ -1,4 +1,6 @@
 module SubscribeTracksResponse {
+  import Lists as lists from "../../common/Lists"
+
   type Message = RequestOk | PublishNamespace | Publish (int)
   type ResponsePhase = Pending | Accepted | Complete
 
@@ -14,7 +16,7 @@ module SubscribeTracksResponse {
 
   pure val TrackNamespace = [["a"], ["a", "b"], ["x"]]
 
-  pure val MatchingTracks = Tracks.filter(t => TrackNamespace[t - 1].slice(0, Prefix.length()) == Prefix)
+  pure val MatchingTracks = Tracks.filter(t => lists::hasPrefix(TrackNamespace[t - 1], Prefix))
 
   // Each track has a distinct, initially unused bidirectional stream slot.
   pure val Response = 0
@@ -57,9 +59,11 @@ module SubscribeTracksResponse {
     phase' = phase
   }
 
-  def Contents(s) = 1.to(messages.get(s).length()).map(i => messages.get(s)[i - 1])
+  def Contents(s) = lists::elements(messages.get(s))
 
-  val PublishedTracks = Tracks.filter(t => Streams.exists(s => Publish(t).in(Contents(s))))
+  def PublicationStreams(t) = Streams.filter(s => Publish(t).in(Contents(s)))
+
+  val PublishedTracks = Tracks.filter(t => PublicationStreams(t) != Set())
 
   action FinishFanout = all {
     phase == Accepted,
@@ -107,7 +111,7 @@ module SubscribeTracksResponse {
         }
       )
     ),
-    Tracks.forall(t => Streams.filter(s => Publish(t).in(Contents(s))).size() <= 1)
+    Tracks.forall(t => PublicationStreams(t).size() <= 1)
   }
 
   val MatchingTracksPublished = phase == Complete implies PublishedTracks == MatchingTracks

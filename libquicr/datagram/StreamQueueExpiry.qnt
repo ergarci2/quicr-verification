@@ -1,5 +1,7 @@
 module StreamQueueExpiry {
-  type Cursor = Idle | Writing ({ id: int, offset: int })
+  import StreamTransfer.* from "../../common/StreamTransfer"
+  import Lists as lists from "../../common/Lists"
+
   type LastStart = NoStart | Started ({ id: int, at: int })
 
   const MaxTime: int
@@ -18,188 +20,120 @@ module StreamQueueExpiry {
 
   pure def Ttl(id) = (if (id == 1) 1 else 3)
 
-  var born: int -> int
-  var now: int
-  var active: bool
-  var current: Cursor
-  var markPending: bool
-  var enqueued: Set[int]
-  var queue: List[int]
-
-  var expired: Set[int]
-  var retired: Set[int]
-  var supplied: int -> int
-  var reset: bool
-  var discarded: Set[int]
-  var lastStarted: LastStart
-
-  var sawLiveDiscard: bool
-
-  val stateVars = (now, queue, enqueued, born, markPending, active, current, supplied, retired, discarded, expired, reset, lastStarted, sawLiveDiscard)
-
-  action init = all {
-    now' = 0,
-    queue' = [],
-    enqueued' = Set(),
-    born' = Objects.mapBy(id => 0),
-    markPending' = false,
-    active' = false,
-    current' = Idle,
-    supplied' = Objects.mapBy(id => 0),
-    retired' = Set(),
-    discarded' = Set(),
-    expired' = Set(),
-    reset' = false,
-    lastStarted' = NoStart,
-    sawLiveDiscard' = false
+  var state: {
+    now: int, queue: List[int], enqueued: Set[int], born: int -> int,
+    markPending: bool, active: bool, current: Cursor, supplied: int -> int,
+    retired: Set[int], discarded: Set[int], expired: Set[int], reset: bool,
+    lastStarted: LastStart, sawLiveDiscard: bool
   }
 
-  val QueuedSet = Objects.filter(id => 1.to(queue.length()).exists(index => queue[index - 1] == id))
+  action init = state' = {
+    now: 0,
+    queue: [],
+    enqueued: Set(),
+    born: Objects.mapBy(id => 0),
+    markPending: false,
+    active: false,
+    current: Idle,
+    supplied: Objects.mapBy(id => 0),
+    retired: Set(),
+    discarded: Set(),
+    expired: Set(),
+    reset: false,
+    lastStarted: NoStart,
+    sawLiveDiscard: false
+  }
 
-  val CurrentSet = match current {
+  val QueuedSet = lists::elements(state.queue).intersect(Objects)
+
+  val CurrentSet = match state.current {
     | Idle => Set()
     | Writing (progress) => Set(progress.id)
   }
 
-  val HeadExpired = queue != [] and now >= born.get(queue.head()) + Ttl(queue.head())
+  def IsExpired(id) = state.now >= state.born.get(id) + Ttl(id)
 
-  val LiveQueued = QueuedSet.filter(id => now < born.get(id) + Ttl(id))
+  val HeadExpired = state.queue != [] and IsExpired(state.queue.head())
+
+  val LiveQueued = QueuedSet.filter(id => not(IsExpired(id)))
 
   action Enqueue(id) = all {
-    id.in(Objects.exclude(enqueued)),
-    not(reset),
-    queue' = queue.append(id),
-    enqueued' = enqueued.union(Set(id)),
-    born' = born.set(id, now),
-    markPending' = (markPending or queue == [] and current == Idle),
-    now' = now,
-    active' = active,
-    current' = current,
-    supplied' = supplied,
-    retired' = retired,
-    discarded' = discarded,
-    expired' = expired,
-    reset' = reset,
-    lastStarted' = lastStarted,
-    sawLiveDiscard' = sawLiveDiscard
+    id.in(Objects.exclude(state.enqueued)),
+    not(state.reset),
+    state' = {
+      ...state,
+      queue: state.queue.append(id),
+      enqueued: state.enqueued.union(Set(id)),
+      born: state.born.set(id, state.now),
+      markPending: (state.markPending or not(hasSendWork(state.queue, state.current)))
+    }
   }
 
   action ProcessMark = all {
-    markPending and not(reset),
-    markPending' = false,
-    active' = true,
-    now' = now,
-    queue' = queue,
-    enqueued' = enqueued,
-    born' = born,
-    current' = current,
-    supplied' = supplied,
-    retired' = retired,
-    discarded' = discarded,
-    expired' = expired,
-    reset' = reset,
-    lastStarted' = lastStarted,
-    sawLiveDiscard' = sawLiveDiscard
+    state.markPending and not(state.reset),
+    state' = { ...state, markPending: false, active: true }
   }
 
   action Tick = all {
-    now < MaxTime,
-    now' = now + 1,
-    queue' = queue,
-    enqueued' = enqueued,
-    born' = born,
-    markPending' = markPending,
-    active' = active,
-    current' = current,
-    supplied' = supplied,
-    retired' = retired,
-    discarded' = discarded,
-    expired' = expired,
-    reset' = reset,
-    lastStarted' = lastStarted,
-    sawLiveDiscard' = sawLiveDiscard
+    state.now < MaxTime,
+    state' = { ...state, now: state.now + 1 }
   }
 
   // timeq::pop_front reports an expired queued head. SendStreamBytes resets
   // the stream and clears every later queued object rather than skipping a
   // missing object on an ordered stream.
   action ExpireQueued = all {
-    ((active and not(reset)) and current == Idle) and queue != [],
+    ((state.active and not(state.reset)) and state.current == Idle) and state.queue != [],
     CheckQueuedExpiry and HeadExpired,
-    queue' = [],
-    current' = Idle,
-    active' = false,
-    markPending' = false,
-    expired' = expired.union(QueuedSet.filter(id => now >= born.get(id) + Ttl(id))),
-    discarded' = discarded.union(enqueued.exclude(retired)),
-    reset' = true,
-    sawLiveDiscard' = (sawLiveDiscard or LiveQueued != Set()),
-    now' = now,
-    enqueued' = enqueued,
-    born' = born,
-    supplied' = supplied,
-    retired' = retired,
-    lastStarted' = lastStarted
+    state' = {
+      ...state,
+      queue: [],
+      current: Idle,
+      active: false,
+      markPending: false,
+      expired: state.expired.union(QueuedSet.filter(IsExpired)),
+      discarded: state.discarded.union(state.enqueued.exclude(state.retired)),
+      reset: true,
+      sawLiveDiscard: (state.sawLiveDiscard or LiveQueued != Set())
+    }
   }
 
   // Only positive callback capacity is modeled here. The zero-capacity
   // source defect is covered by the separate StreamSend model.
   action StartQueued(capacity) = all {
-    ((active and not(reset)) and current == Idle) and queue != [],
+    ((state.active and not(state.reset)) and state.current == Idle) and state.queue != [],
     capacity.in(1.to(ObjectBytes)),
     not(CheckQueuedExpiry) or not(HeadExpired),
     {
-      val id = queue.head()
-      val remainingQueue = queue.tail()
-      val complete = capacity == ObjectBytes
-      all {
-        queue' = remainingQueue,
-        current' = if (complete) Idle else Writing({ id: id, offset: capacity }),
-        supplied' = supplied.set(id, supplied.get(id) + capacity),
-        retired' = (if (complete) retired.union(Set(id)) else retired),
-        active' = (remainingQueue != [] or not(complete)),
-        lastStarted' = Started({ id: id, at: now })
+      val id = state.queue.head()
+      val remainingQueue = state.queue.tail()
+      val written = copyRemaining({ id: id, offset: 0 }, ObjectBytes, capacity)
+      val complete = written.cursor == Idle
+      state' = {
+        ...state,
+        queue: remainingQueue,
+        current: written.cursor,
+        supplied: state.supplied.set(id, state.supplied.get(id) + written.bytes),
+        retired: (if (complete) state.retired.union(Set(id)) else state.retired),
+        active: hasSendWork(remainingQueue, written.cursor),
+        lastStarted: Started({ id: id, at: state.now })
       }
-    },
-    now' = now,
-    enqueued' = enqueued,
-    born' = born,
-    markPending' = markPending,
-    discarded' = discarded,
-    expired' = expired,
-    reset' = reset,
-    sawLiveDiscard' = sawLiveDiscard
-  }
-
-  val CurrentTransfer = match current {
-    | Idle => Set()
-    | Writing (progress) => Set(progress)
+    }
   }
 
   action ContinueCurrent(capacity, progress) = all {
-    active and not(reset),
+    state.active and not(state.reset),
     capacity.in(1.to(ObjectBytes)),
     {
-      val remaining = ObjectBytes - progress.offset
-      val copied = (if (remaining < capacity) remaining else capacity)
-      val complete = copied == remaining
-      all {
-        current' = if (complete) Idle else Writing({ ...progress, offset: progress.offset + copied }),
-        supplied' = supplied.set(progress.id, supplied.get(progress.id) + copied),
-        retired' = if (complete) retired.union(Set(progress.id)) else retired,
-        active' = (queue != [] or not(complete))
+      val written = copyRemaining(progress, ObjectBytes, capacity)
+      state' = {
+        ...state,
+        current: written.cursor,
+        supplied: state.supplied.set(progress.id, state.supplied.get(progress.id) + written.bytes),
+        retired: if (written.cursor == Idle) state.retired.union(Set(progress.id)) else state.retired,
+        active: hasSendWork(state.queue, written.cursor)
       }
-    },
-    now' = now,
-    queue' = queue,
-    enqueued' = enqueued,
-    born' = born,
-    markPending' = markPending,
-    discarded' = discarded,
-    expired' = expired,
-    reset' = reset,
-    lastStarted' = lastStarted,
-    sawLiveDiscard' = sawLiveDiscard
+    }
   }
 
   action Progress = any {
@@ -209,7 +143,7 @@ module StreamQueueExpiry {
       any {
         StartQueued(capacity),
         {
-          nondet progress = CurrentTransfer.oneOf()
+          nondet progress = inFlight(state.current).oneOf()
           ContinueCurrent(capacity, progress)
         }
       }
@@ -227,58 +161,58 @@ module StreamQueueExpiry {
   }
 
   temporal FairSpecFairness = and {
-    ProcessMark.weakFair(stateVars),
-    Progress.weakFair(stateVars)
+    ProcessMark.weakFair(state),
+    Progress.weakFair(state)
   }
 
   val TypeOK = and {
-    now.in(0.to(MaxTime)),
-    queue.indices().forall(i => queue[i].in(Objects)),
-    enqueued.subseteq(Objects),
+    state.now.in(0.to(MaxTime)),
+    state.queue.indices().forall(i => state.queue[i].in(Objects)),
+    state.enqueued.subseteq(Objects),
     and {
-      born.keys() == Objects,
-      Objects.forall(i => born.get(i).in(0.to(MaxTime)))
+      state.born.keys() == Objects,
+      Objects.forall(i => state.born.get(i).in(0.to(MaxTime)))
     },
-    markPending.in(Bool) and active.in(Bool),
-    match current {
+    state.markPending.in(Bool) and state.active.in(Bool),
+    match state.current {
       | Idle => true
       | Writing (progress) => progress.id.in(Objects) and progress.offset.in(0.to(ObjectBytes))
     },
     and {
-      supplied.keys() == Objects,
-      Objects.forall(i => supplied.get(i).in(0.to(ObjectBytes)))
+      state.supplied.keys() == Objects,
+      Objects.forall(i => state.supplied.get(i).in(0.to(ObjectBytes)))
     },
-    retired.subseteq(Objects),
-    discarded.subseteq(Objects),
-    expired.subseteq(Objects),
-    reset.in(Bool),
-    match lastStarted {
+    state.retired.subseteq(Objects),
+    state.discarded.subseteq(Objects),
+    state.expired.subseteq(Objects),
+    state.reset.in(Bool),
+    match state.lastStarted {
       | NoStart => true
       | Started (details) => details.id.in(Objects) and details.at.in(0.to(MaxTime))
     },
-    sawLiveDiscard.in(Bool)
+    state.sawLiveDiscard.in(Bool)
   }
 
-  val NoSilentLoss = enqueued == QueuedSet.union(CurrentSet).union(retired).union(discarded)
+  val NoSilentLoss = state.enqueued == QueuedSet.union(CurrentSet).union(state.retired).union(state.discarded)
 
-  val NoDoubleResolution = retired.intersect(discarded) == Set()
+  val NoDoubleResolution = state.retired.intersect(state.discarded) == Set()
 
-  val CompleteBeforeRetire = retired.forall(id => supplied.get(id) == ObjectBytes)
+  val CompleteBeforeRetire = state.retired.forall(id => state.supplied.get(id) == ObjectBytes)
 
-  val NoExpiredStart = match lastStarted {
+  val NoExpiredStart = match state.lastStarted {
     | NoStart => true
-    | Started (details) => details.at < born.get(details.id) + Ttl(details.id)
+    | Started (details) => details.at < state.born.get(details.id) + Ttl(details.id)
   }
 
-  val ResetHasExpiredHead = reset implies expired != Set()
+  val ResetHasExpiredHead = state.reset implies state.expired != Set()
 
-  val ResetDiscardsPending = reset implies (queue == [] and current == Idle) and discarded == enqueued.exclude(retired)
+  val ResetDiscardsPending = state.reset implies (state.queue == [] and state.current == Idle) and state.discarded == state.enqueued.exclude(state.retired)
 
-  val MarkCoversWork = not(reset) and (queue != [] or current != Idle) implies active or markPending
+  val MarkCoversWork = not(state.reset) and (state.queue != [] or state.current != Idle) implies state.active or state.markPending
 
   // An intentionally false expectation: resetting an ordered stream after an
   // expired head also discards later live objects.
-  val NoLiveTailDiscard = not(sawLiveDiscard)
+  val NoLiveTailDiscard = not(state.sawLiveDiscard)
 
-  temporal EventuallyResolved = Objects.forall(id => always(id.in(enqueued) implies eventually(id.in(retired.union(discarded)))))
+  temporal EventuallyResolved = Objects.forall(id => always(id.in(state.enqueued) implies eventually(id.in(state.retired.union(state.discarded)))))
 }

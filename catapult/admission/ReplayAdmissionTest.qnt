@@ -14,26 +14,25 @@ module ReplayAdmissionTest {
     SharedUsage = true, AtomicUsage = true, PrefixBinding = true, FailOpen = false
   ) as single from "./ReplayAdmission"
 
+  action UseConnectionBound(id) = connection::Prepare(id, "none")
+    .then(connection::CommitUsage(id))
+
+  action UseSingle(id) = single::Prepare(id, "none")
+    .then(single::CommitUsage(id))
+
   run connectionBindingSurvivesReuseAndRejectsReconnectTest = connection::init
-    .then(connection::Prepare(1, "none"))
-    .then(connection::CommitUsage(1))
-    .then(connection::Prepare(2, "none"))
-    .then(connection::CommitUsage(2))
-    .then(connection::Prepare(3, "none"))
-    .then(connection::CommitUsage(3))
-    .then(connection::Prepare(4, "none"))
-    .then(connection::CommitUsage(4))
+    .then(UseConnectionBound(1))
+    .then(UseConnectionBound(2))
+    .then(UseConnectionBound(3))
+    .then(UseConnectionBound(4))
     .expect(connection::Admitted == Set(1, 3))
 
   run secondUseRevokesOnBothRelaysTest = single::init
-    .then(single::Prepare(1, "none"))
-    .then(single::CommitUsage(1))
+    .then(UseSingle(1))
     .expect(single::Admitted == Set(1) and not(single::SeesRevocation(2)))
-    .then(single::Prepare(2, "none"))
-    .then(single::CommitUsage(2))
+    .then(UseSingle(2))
     .expect(single::SeesRevocation(1) and single::SeesRevocation(2))
-    .then(single::Prepare(3, "none"))
-    .then(single::CommitUsage(3))
+    .then(UseSingle(3))
     .expect(single::state.attempts.get(3).phase == "usage-revoked" and single::Admitted == Set(1))
 
   run failedUsageDoesNotRefundAcceptedProofTest = layered::init

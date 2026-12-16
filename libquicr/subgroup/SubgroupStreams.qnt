@@ -1,4 +1,6 @@
 module SubgroupStreams {
+  import Lists as lists from "../../common/Lists"
+
   type SenderPhase = SenderNew | SenderOpen | SenderFinQueued | SenderFin | SenderResetQueued | SenderReset
   type ReceiverPhase = ReceiverOpen | ReceiverFin | ReceiverReset
 
@@ -27,187 +29,136 @@ module SubgroupStreams {
 
   pure def Last(seq) = seq[seq.length() - 1]
 
-  pure def WireMessage(value) = and {
+  type WireObject = { sourceId: int, group: int, subgroup: int, delta: int }
+
+  pure def WireMessage(value: WireObject): bool = and {
     value.sourceId.in(ObjectIds),
     value.group.in(Streams),
     value.subgroup.in(Set(0, 1)),
     value.delta.in(ObjectIds)
   }
 
-  var senderPhase: int -> SenderPhase
-  var wire: int -> List[{ sourceId: int, group: int, subgroup: int, delta: int }]
-  var receiverPhase: int -> ReceiverPhase
-  var receivedIds: int -> List[int]
-  var sentIds: int -> List[int]
-
-  var globalNext: int
-  var receivedSubgroup: int -> int
-  var closeCount: int -> int
-  var receivedGroup: int -> int
-  var endCount: int -> int
-
-  var receiveDuringResetPending: bool
-
-  val stateVars = (senderPhase, receiverPhase, sentIds, wire, receivedIds, receivedGroup, receivedSubgroup, closeCount, endCount, globalNext, receiveDuringResetPending)
-
-  action init = all {
-    senderPhase' = Streams.mapBy(s => SenderNew),
-    receiverPhase' = Streams.mapBy(s => ReceiverOpen),
-    sentIds' = Streams.mapBy(s => []),
-    wire' = Streams.mapBy(s => []),
-    receivedIds' = Streams.mapBy(s => []),
-    receivedGroup' = Streams.mapBy(s => -1),
-    receivedSubgroup' = Streams.mapBy(s => -1),
-    closeCount' = Streams.mapBy(s => -1),
-    endCount' = Streams.mapBy(s => -1),
-    globalNext' = -1,
-    receiveDuringResetPending' = false
+  type Stream = {
+    senderPhase: SenderPhase, receiverPhase: ReceiverPhase, wire: List[WireObject],
+    sentIds: List[int], receivedIds: List[int], receivedGroup: int, receivedSubgroup: int,
+    closeCount: int, endCount: int
   }
+  var state: { streams: int -> Stream, globalNext: int, receiveDuringResetPending: bool }
+
+  action init = state' = {
+    streams: Streams.mapBy(s => {
+      senderPhase: SenderNew, receiverPhase: ReceiverOpen, wire: [], sentIds: [], receivedIds: [],
+      receivedGroup: -1, receivedSubgroup: -1, closeCount: -1, endCount: -1
+    }),
+    globalNext: -1,
+    receiveDuringResetPending: false
+  }
+
+  def StreamAt(s) = state.streams.get(s)
 
   // PublishObject opens one stream for a previously unseen group/subgroup.
   // Its first delta is the absolute Object ID. Later deltas are the gap
   // between the prior and current Object IDs, minus one when nonzero.
-  def RawDelta(s, id) = (if (sentIds.get(s).length() == 0)
+  pure def RawDelta(sentIds, id) = if (sentIds == [])
     id + 1
   else
-    (if (Last(sentIds.get(s)) > id) id else id - Last(sentIds.get(s))))
+    if (Last(sentIds) > id) id else id - Last(sentIds)
 
-  def EncodedDelta(s, id) = (if (RawDelta(s, id) > 0) RawDelta(s, id) - 1 else 0)
+  pure def EncodedDelta(sentIds, id) = {
+    val delta = RawDelta(sentIds, id)
+    if (delta > 0) delta - 1 else 0
+  }
 
-  def ValidOrder(s, id) = (if (sentIds.get(s).length() == 0) true else id > Last(sentIds.get(s)))
+  pure def ValidOrder(sentIds, id) = if (sentIds == []) true else id > Last(sentIds)
 
   action Publish(s, id) = all {
     s.in(Streams),
     id.in(ObjectIds),
-    senderPhase.get(s).in(Set(SenderNew, SenderOpen)),
-    sentIds.get(s).length() < MaxPerStream,
-    AllowNonMonotonic or ValidOrder(s, id),
-    senderPhase' = senderPhase.set(s, SenderOpen),
-    sentIds' = sentIds.set(s, sentIds.get(s).append(id)),
-    wire' = wire.set(s, wire.get(s).append({
-      sourceId: id,
-      group: Group(s),
-      subgroup: Subgroup(s),
-      delta: EncodedDelta(s, id)
-    })),
-    receiverPhase' = receiverPhase,
-    receivedIds' = receivedIds,
-    receivedGroup' = receivedGroup,
-    receivedSubgroup' = receivedSubgroup,
-    closeCount' = closeCount,
-    endCount' = endCount,
-    globalNext' = globalNext,
-    receiveDuringResetPending' = receiveDuringResetPending
+    StreamAt(s).senderPhase.in(Set(SenderNew, SenderOpen)),
+    StreamAt(s).sentIds.length() < MaxPerStream,
+    AllowNonMonotonic or ValidOrder(StreamAt(s).sentIds, id),
+    state' = {
+      ...state,
+      streams: state.streams.setBy(s, stream => {
+        ...stream,
+        senderPhase: SenderOpen,
+        sentIds: stream.sentIds.append(id),
+        wire: stream.wire.append({
+          sourceId: id, group: Group(s), subgroup: Subgroup(s), delta: EncodedDelta(stream.sentIds, id)
+        })
+      })
+    }
   }
 
   // The receiver keeps its next Object ID in each stream's RxParseState.
   // SharedReceiveCursor is a negative-control mutation of that design.
-  def DecodedId(s) = (if (SharedReceiveCursor)
-    (if (globalNext == -1) wire.get(s).head().delta else globalNext + wire.get(s).head().delta)
+  def DecodedId(stream, delta) = if (SharedReceiveCursor)
+    (if (state.globalNext == -1) delta else state.globalNext + delta)
   else
-    (if (receivedIds.get(s).length() == 0)
-      wire.get(s).head().delta
-    else
-      Last(receivedIds.get(s)) + 1 + wire.get(s).head().delta))
+    (if (stream.receivedIds == []) delta else Last(stream.receivedIds) + 1 + delta)
 
   action Receive(s) = all {
     s.in(Streams),
-    receiverPhase.get(s) == ReceiverOpen,
-    wire.get(s) != [],
+    StreamAt(s).receiverPhase == ReceiverOpen,
+    StreamAt(s).wire != [],
     {
-      val decoded = DecodedId(s)
-      all {
-        receivedIds' = receivedIds.set(s, receivedIds.get(s).append(decoded)),
-        globalNext' = (if (SharedReceiveCursor) decoded + 1 else globalNext)
+      val stream = StreamAt(s)
+      val message = stream.wire.head()
+      val decoded = DecodedId(stream, message.delta)
+      val first = stream.receivedIds == []
+      state' = {
+        ...state,
+        streams: state.streams.set(s, {
+          ...stream,
+          receivedIds: stream.receivedIds.append(decoded),
+          receivedGroup: if (first) message.group else stream.receivedGroup,
+          receivedSubgroup: if (first) message.subgroup else stream.receivedSubgroup,
+          wire: stream.wire.tail()
+        }),
+        globalNext: if (SharedReceiveCursor) decoded + 1 else state.globalNext,
+        receiveDuringResetPending: state.receiveDuringResetPending or stream.senderPhase == SenderResetQueued
       }
-    },
-    receivedGroup' = (if (receivedIds.get(s).length() == 0)
-      receivedGroup.set(s, wire.get(s).head().group)
-    else
-      receivedGroup),
-    receivedSubgroup' = (if (receivedIds.get(s).length() == 0)
-      receivedSubgroup.set(s, wire.get(s).head().subgroup)
-    else
-      receivedSubgroup),
-    wire' = wire.set(s, wire.get(s).tail()),
-    receiveDuringResetPending' = (receiveDuringResetPending or senderPhase.get(s) == SenderResetQueued),
-    senderPhase' = senderPhase,
-    receiverPhase' = receiverPhase,
-    sentIds' = sentIds,
-    closeCount' = closeCount,
-    endCount' = endCount
+    }
+  }
+
+  action QueueEnd(s, queuedPhase) = all {
+    s.in(Streams),
+    StreamAt(s).senderPhase == SenderOpen,
+    state' = { ...state, streams: state.streams.setBy(s, stream => {
+      ...stream, senderPhase: queuedPhase, endCount: stream.sentIds.length()
+    }) }
+  }
+
+  action CloseStream(s, senderPhase, receiverPhase) = state' = {
+    ...state,
+    streams: state.streams.setBy(s, stream => {
+      ...stream, senderPhase: senderPhase, receiverPhase: receiverPhase,
+      wire: [], closeCount: stream.receivedIds.length()
+    })
   }
 
   // EndSubgroup(completed=true) queues FIN behind already enqueued objects.
-  action QueueFin(s) = all {
-    s.in(Streams),
-    senderPhase.get(s) == SenderOpen,
-    senderPhase' = senderPhase.set(s, SenderFinQueued),
-    endCount' = endCount.set(s, sentIds.get(s).length()),
-    receiverPhase' = receiverPhase,
-    sentIds' = sentIds,
-    wire' = wire,
-    receivedIds' = receivedIds,
-    receivedGroup' = receivedGroup,
-    receivedSubgroup' = receivedSubgroup,
-    closeCount' = closeCount,
-    globalNext' = globalNext,
-    receiveDuringResetPending' = receiveDuringResetPending
-  }
+  action QueueFin(s) = QueueEnd(s, SenderFinQueued)
 
   action DeliverFin(s) = all {
     s.in(Streams),
-    senderPhase.get(s) == SenderFinQueued,
-    receiverPhase.get(s) == ReceiverOpen,
-    wire.get(s) == [],
-    senderPhase' = senderPhase.set(s, SenderFin),
-    receiverPhase' = receiverPhase.set(s, ReceiverFin),
-    closeCount' = closeCount.set(s, receivedIds.get(s).length()),
-    sentIds' = sentIds,
-    wire' = wire,
-    receivedIds' = receivedIds,
-    receivedGroup' = receivedGroup,
-    receivedSubgroup' = receivedSubgroup,
-    endCount' = endCount,
-    globalNext' = globalNext,
-    receiveDuringResetPending' = receiveDuringResetPending
+    StreamAt(s).senderPhase == SenderFinQueued,
+    StreamAt(s).receiverPhase == ReceiverOpen,
+    StreamAt(s).wire == [],
+    CloseStream(s, SenderFin, ReceiverFin)
   }
 
   // The publisher requests an incomplete subgroup reset. The receiver may
   // still consume queued bytes before the reset notification reaches it.
-  action QueueReset(s) = all {
-    s.in(Streams),
-    senderPhase.get(s) == SenderOpen,
-    senderPhase' = senderPhase.set(s, SenderResetQueued),
-    endCount' = endCount.set(s, sentIds.get(s).length()),
-    receiverPhase' = receiverPhase,
-    sentIds' = sentIds,
-    wire' = wire,
-    receivedIds' = receivedIds,
-    receivedGroup' = receivedGroup,
-    receivedSubgroup' = receivedSubgroup,
-    closeCount' = closeCount,
-    globalNext' = globalNext,
-    receiveDuringResetPending' = receiveDuringResetPending
-  }
+  action QueueReset(s) = QueueEnd(s, SenderResetQueued)
 
   // The remote reset notification closes the receiver's stream. Bytes not
   // delivered by then are discarded, while the received prefix remains.
   action DeliverReset(s) = all {
     s.in(Streams),
-    senderPhase.get(s) == SenderResetQueued,
-    receiverPhase.get(s) == ReceiverOpen,
-    senderPhase' = senderPhase.set(s, SenderReset),
-    receiverPhase' = receiverPhase.set(s, ReceiverReset),
-    wire' = wire.set(s, []),
-    closeCount' = closeCount.set(s, receivedIds.get(s).length()),
-    sentIds' = sentIds,
-    receivedIds' = receivedIds,
-    receivedGroup' = receivedGroup,
-    receivedSubgroup' = receivedSubgroup,
-    globalNext' = globalNext,
-    endCount' = endCount,
-    receiveDuringResetPending' = receiveDuringResetPending
+    StreamAt(s).senderPhase == SenderResetQueued,
+    StreamAt(s).receiverPhase == ReceiverOpen,
+    CloseStream(s, SenderReset, ReceiverReset)
   }
 
   action step = any {
@@ -241,83 +192,68 @@ module SubgroupStreams {
   }
 
   temporal FairSpecFairness = and {
-    Streams.forall(s => Receive(s).weakFair(stateVars)),
-    Streams.forall(s => DeliverFin(s).weakFair(stateVars)),
-    Streams.forall(s => DeliverReset(s).weakFair(stateVars))
+    Streams.forall(s => Receive(s).weakFair(state)),
+    Streams.forall(s => DeliverFin(s).weakFair(state)),
+    Streams.forall(s => DeliverReset(s).weakFair(state))
   }
 
   val TypeOK = and {
-    senderPhase.keys() == Streams,
-    receiverPhase.keys() == Streams,
-    and {
-      sentIds.keys() == Streams,
-      Streams.forall(i => sentIds.get(i).indices().forall(i1 => sentIds.get(i)[i1].in(ObjectIds)))
-    },
-    and {
-      wire.keys() == Streams,
-      Streams.forall(i => wire.get(i).indices().forall(i1 => WireMessage(wire.get(i)[i1])))
-    },
-    and {
-      receivedIds.keys() == Streams,
-      Streams.forall(i => receivedIds.get(i).indices().forall(i1 => receivedIds.get(i)[i1].in(0.to(MaxDecoded))))
-    },
-    and {
-      receivedGroup.keys() == Streams,
-      Streams.forall(i => receivedGroup.get(i).in(Set(-1).union(Streams)))
-    },
-    and {
-      receivedSubgroup.keys() == Streams,
-      Streams.forall(i => receivedSubgroup.get(i).in(Set(-1, 0, 1)))
-    },
-    and {
-      closeCount.keys() == Streams,
-      Streams.forall(i => closeCount.get(i).in((-1).to(MaxPerStream)))
-    },
-    and {
-      endCount.keys() == Streams,
-      Streams.forall(i => endCount.get(i).in((-1).to(MaxPerStream)))
-    },
-    globalNext.in(Set(-1).union(0.to(MaxDecoded + 1))),
-    receiveDuringResetPending.in(Bool)
+    state.streams.keys() == Streams,
+    Streams.forall(s => {
+      val stream = StreamAt(s)
+      and {
+        lists::elements(stream.sentIds).subseteq(ObjectIds),
+        stream.wire.indices().forall(i => WireMessage(stream.wire[i])),
+        lists::elements(stream.receivedIds).subseteq(0.to(MaxDecoded)),
+        stream.receivedGroup.in(Set(-1).union(Streams)),
+        stream.receivedSubgroup.in(Set(-1, 0, 1)),
+        stream.closeCount.in((-1).to(MaxPerStream)),
+        stream.endCount.in((-1).to(MaxPerStream))
+      }
+    }),
+    state.globalNext.in(Set(-1).union(0.to(MaxDecoded + 1))),
+    state.receiveDuringResetPending.in(Bool)
   }
 
-  val RoundTripObjectIds = Streams.forall(s =>
-    1.to(receivedIds.get(s).length()).forall(i => receivedIds.get(s)[i - 1] == sentIds.get(s)[i - 1])
-  )
+  val RoundTripObjectIds = Streams.forall(s => {
+    val stream = StreamAt(s)
+    lists::hasPrefix(stream.sentIds, stream.receivedIds)
+  })
 
-  val NoCrossStreamHeader = Streams.forall(s =>
-    receivedIds.get(s).length() > 0 implies receivedGroup.get(s) == Group(s) and receivedSubgroup.get(s) == Subgroup(s)
-  )
+  val NoCrossStreamHeader = Streams.forall(s => {
+    val stream = StreamAt(s)
+    stream.receivedIds.length() > 0 implies stream.receivedGroup == Group(s) and stream.receivedSubgroup == Subgroup(s)
+  })
 
-  val NoPostCloseDelivery = Streams.forall(s =>
-    receiverPhase.get(s) != ReceiverOpen implies receivedIds.get(s).length() == closeCount.get(s)
-  )
+  val NoPostCloseDelivery = Streams.forall(s => {
+    val stream = StreamAt(s)
+    stream.receiverPhase != ReceiverOpen implies stream.receivedIds.length() == stream.closeCount
+  })
 
-  val NoPostResetDelivery = Streams.forall(s =>
-    receiverPhase.get(s) == ReceiverReset implies receivedIds.get(s).length() == closeCount.get(s)
-  )
+  val FinDrainsStream = Streams.forall(s => {
+    val stream = StreamAt(s)
+    stream.receiverPhase == ReceiverFin implies stream.wire == [] and stream.receivedIds.length() == stream.sentIds.length()
+  })
 
-  val FinDrainsStream = Streams.forall(s =>
-    receiverPhase.get(s) == ReceiverFin implies wire.get(s) == [] and receivedIds.get(s).length() == sentIds.get(s).length()
-  )
-
-  val NoPublishAfterEnd = Streams.forall(s =>
-    senderPhase.get(s).in(Set(SenderFinQueued, SenderFin, SenderResetQueued, SenderReset)) implies sentIds.get(s).length() == endCount.get(s)
-  )
+  val NoPublishAfterEnd = Streams.forall(s => {
+    val stream = StreamAt(s)
+    stream.senderPhase.in(Set(SenderFinQueued, SenderFin, SenderResetQueued, SenderReset)) implies stream.sentIds.length() == stream.endCount
+  })
 
   // A deliberate witness check: its violation shows receive can race with
   // a queued but not yet observed reset.
-  val NoReceiveDuringQueuedReset = not(receiveDuringResetPending)
+  val NoReceiveDuringQueuedReset = not(state.receiveDuringResetPending)
 
   temporal EveryPublishedObjectResolves = Streams.forall(s =>
-    always(sentIds.get(s).length() > receivedIds.get(s).length() implies eventually(sentIds.get(s).length() == receivedIds.get(s).length() or receiverPhase.get(s) == ReceiverReset))
+    always(StreamAt(s).sentIds.length() > StreamAt(s).receivedIds.length() implies
+      eventually(StreamAt(s).sentIds.length() == StreamAt(s).receivedIds.length() or StreamAt(s).receiverPhase == ReceiverReset))
   )
 
   temporal EveryFinResolves = Streams.forall(s =>
-    always(senderPhase.get(s) == SenderFinQueued implies eventually(receiverPhase.get(s) == ReceiverFin))
+    always(StreamAt(s).senderPhase == SenderFinQueued implies eventually(StreamAt(s).receiverPhase == ReceiverFin))
   )
 
   temporal EveryResetResolves = Streams.forall(s =>
-    always(senderPhase.get(s) == SenderResetQueued implies eventually(receiverPhase.get(s) == ReceiverReset))
+    always(StreamAt(s).senderPhase == SenderResetQueued implies eventually(StreamAt(s).receiverPhase == ReceiverReset))
   )
 }

@@ -89,6 +89,15 @@ module RawStreamTeardown {
   // process another picoquic event, mark, sweep, or connection close.
   val NetworkReady = Streams.forall(s => not(st.get(s).needsErase) and not(st.get(s).eraseHold))
 
+  def CanHandleStreamEvent(s) =
+    NetworkReady and connOpen and st.get(s).registered and st.get(s).open
+
+  action UpdateStream(s, update) = all {
+    st' = st.setBy(s, update),
+    connOpen' = connOpen,
+    connRef' = connRef
+  }
+
   // A weak mark-queue entry is not an owner. Both callback lambdas capture
   // shared_ptr<PicoQuicStream>; dropping either capture is a negative control.
   def Alive(s) = or {
@@ -102,108 +111,79 @@ module RawStreamTeardown {
   // The network thread receives bytes, adopts the stream if necessary, and
   // queues one deduplicated receive notification.
   action PeerData(s) = all {
-    ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).open,
+    CanHandleStreamEvent(s),
     not(st.get(s).dataSeen) and not(st.get(s).rxClosed),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       dataSeen: true,
       rxActive: true,
       raw: true,
       recvPending: true
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
-  // A FIN carrying data queues the receive callback before clearing picoquic's
-  // context, marking RX closed, and queuing the close callback.
-  action PeerFin(s) = all {
-    ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).open,
+  // A FIN queues the close callback. A payload also queues a receive.
+  action PeerFin(s, hasPayload) = all {
+    CanHandleStreamEvent(s),
     not(st.get(s).rxClosed),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
-      rxActive: true,
-      recvPending: true,
+      rxActive: old.rxActive or hasPayload,
+      recvPending: old.recvPending or hasPayload,
       raw: false,
       rxClosed: true,
       closePending: old.closePending + 1,
-      needsErase: st.get(s).txClosed
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
-  }
-
-  // OnRecvStreamBytes returns on empty payload. An already registered stream
-  // still receives FIN closure, without creating a new receive notification.
-  action PeerFinEmpty(s) = all {
-    ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).open,
-    not(st.get(s).rxClosed),
-    st' = st.setBy(s, old => {
-      ...old,
-      raw: false,
-      rxClosed: true,
-      closePending: old.closePending + 1,
-      needsErase: st.get(s).txClosed
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+      needsErase: old.txClosed
+    })
   }
 
   // RESET only clears the raw context when both directions have closed.
   action PeerReset(s) = all {
-    ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).open,
+    CanHandleStreamEvent(s),
     not(st.get(s).rxClosed),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       rxClosed: true,
       raw: (if (st.get(s).txClosed) false else old.raw),
       closePending: old.closePending + 1,
       needsErase: st.get(s).txClosed
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   // STOP_SENDING closes TX and queues a close callback, but leaves RX alone.
   action PeerStopSending(s) = all {
-    ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).open,
+    CanHandleStreamEvent(s),
     not(st.get(s).peerStopSeen),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       peerStopSeen: true,
       txClosed: true,
       closePending: old.closePending + 1,
       needsErase: st.get(s).rxClosed
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   action LocalFin(s) = all {
-    ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).open,
+    CanHandleStreamEvent(s),
     not(st.get(s).txClosed),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       txClosed: true,
       needsErase: st.get(s).rxClosed
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   // Local reset and cancel both clear the raw context and close TX.
   // In libquicr, cancel also sends STOP_SENDING before the reset.
   action LocalReset(s) = all {
-    ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).open,
+    CanHandleStreamEvent(s),
     not(st.get(s).txClosed),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       txClosed: true,
       raw: false,
       needsErase: st.get(s).rxClosed
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   // Picoquic's stream_released callback promises it has retired the raw
@@ -211,15 +191,13 @@ module RawStreamTeardown {
   action PicoquicReleased(s) = all {
     ((NetworkReady and connOpen) and st.get(s).registered) and st.get(s).raw,
     not(st.get(s).needsErase),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       retired: true,
       raw: false,
       registered: false,
       open: false
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   // RemoveStream marks open=false while its returned shared_ptr is still held.
@@ -228,30 +206,24 @@ module RawStreamTeardown {
     connOpen and st.get(s).registered,
     Streams.forall(t => not(st.get(t).eraseHold)),
     st.get(s).needsErase or (NetworkReady and EarlyErase) and st.get(s).rxClosed,
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       registered: false,
       open: false,
       needsErase: false,
       eraseHold: true
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   action UnlinkErase(s) = all {
     (st.get(s).eraseHold and st.get(s).raw) and UnlinkOnErase,
-    st' = st.setBy(s, old => { ...old, raw: false }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    UpdateStream(s, old => { ...old, raw: false })
   }
 
   action DropEraseHandle(s) = all {
     st.get(s).eraseHold,
     not(UnlinkOnErase) or not(st.get(s).raw),
-    st' = st.setBy(s, old => { ...old, eraseHold: false }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    UpdateStream(s, old => { ...old, eraseHold: false })
   }
 
   // The callback worker transfers the receive reference from queued to
@@ -260,21 +232,17 @@ module RawStreamTeardown {
   // omits an unbounded delegate-triggered requeue loop.
   action BeginReceiveCallback(s) = all {
     st.get(s).recvPending and not(st.get(s).recvDelivering),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       recvPending: false,
       recvDelivering: true,
       badCallback: old.badCallback or not(Alive(s))
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   action FinishReceiveCallback(s) = all {
     st.get(s).recvDelivering,
-    st' = st.setBy(s, old => { ...old, recvDelivering: false }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    UpdateStream(s, old => { ...old, recvDelivering: false })
   }
 
   // OnStreamClosed requeues itself behind a pending read. The single callback
@@ -282,15 +250,13 @@ module RawStreamTeardown {
   action DeliverCloseCallback(s) = all {
     st.get(s).closePending > 0,
     (if (DeferClose) not(st.get(s).recvPending) and not(st.get(s).recvDelivering) else true),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       closePending: old.closePending - 1,
       closeDelivered: old.closeDelivered + 1,
       badCallback: old.badCallback or not(Alive(s)),
       badCloseOrder: (old.badCloseOrder or st.get(s).recvPending) or st.get(s).recvDelivering
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   // RemoveClosedStreams only clears RX bytes on a still-sending stream once
@@ -301,39 +267,33 @@ module RawStreamTeardown {
     st.get(s).rxActive and st.get(s).rxClosed,
     not(st.get(s).needsErase) and not(st.get(s).txClosed),
     (if (GuardNotify) not(st.get(s).recvPending) and not(st.get(s).recvDelivering) else true),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       rxActive: false,
       rxReleased: true
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   action QueueMark(s) = all {
     (connOpen and st.get(s).registered) and st.get(s).open,
     not(st.get(s).markQueuedEver),
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       markPending: true,
       markQueuedEver: true
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   // ProcessMarkActive's queue contains weak references. A surviving callback
   // handle can make a removed stream lockable; IsOpen must still be checked.
   action ProcessMark(s) = all {
     (NetworkReady and connOpen) and st.get(s).markPending,
-    st' = st.setBy(s, old => {
+    UpdateStream(s, old => {
       ...old,
       markPending: false,
       raw: (if (Alive(s) and (st.get(s).open or not(GuardMark))) true else old.raw),
       badMark: old.badMark or (Alive(s) and not(GuardMark)) and not(st.get(s).open)
-    }),
-    connOpen' = connOpen,
-    connRef' = connRef
+    })
   }
 
   // CloseInternal drains pending marks, unlinks every mapped raw context,
@@ -368,8 +328,8 @@ module RawStreamTeardown {
       nondet s = Streams.oneOf()
       any {
         PeerData(s),
-        PeerFin(s),
-        PeerFinEmpty(s),
+        PeerFin(s, true),
+        PeerFin(s, false),
         PeerReset(s),
         PeerStopSending(s),
         LocalFin(s),

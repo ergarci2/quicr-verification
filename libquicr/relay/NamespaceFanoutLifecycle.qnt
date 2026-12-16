@@ -17,12 +17,23 @@ module NamespaceFanoutLifecycle {
     prematureDone: false, staleDelivery: false, wrongDelivery: false
   }
 
+  val MatchingSubscribers = state.subscriptions.intersect(Matching)
+
+  def DeliveryUnblocked(sub) = sub != 2 or not(state.blocked)
+
+  // The literal fixture provides an independent check of the relay's match set.
+  def RecordDelivery(sub) = {
+    ...state,
+    staleDelivery: state.staleDelivery or not(sub.in(state.subscriptions)),
+    wrongDelivery: state.wrongDelivery or not(sub.in(Set(1, 2)))
+  }
+
   action Publish(pub) = {
     val first = state.publishers == Set()
     all {
       not(pub.in(state.started)), state.started == Set() or state.publishers != Set(),
       state' = { ...state, publishers: state.publishers.union(Set(pub)), started: state.started.union(Set(pub)),
-        pendingNamespace: if (first) state.subscriptions.intersect(Matching) else state.pendingNamespace }
+        pendingNamespace: if (first) MatchingSubscribers else state.pendingNamespace }
     }
   }
 
@@ -32,7 +43,7 @@ module NamespaceFanoutLifecycle {
     all {
       pub.in(state.publishers),
       state' = { ...state, publishers: remaining,
-        pendingDone: if (sendDone) state.subscriptions.intersect(Matching).exclude(state.sentDone)
+        pendingDone: if (sendDone) MatchingSubscribers.exclude(state.sentDone)
         else state.pendingDone }
     }
   }
@@ -50,19 +61,15 @@ module NamespaceFanoutLifecycle {
   }
 
   action NotifyNamespace(sub) = all {
-    sub.in(state.pendingNamespace), sub != 2 or not(state.blocked),
-    state' = { ...state, pendingNamespace: state.pendingNamespace.exclude(Set(sub)),
-      advertised: state.advertised.union(Set(sub)),
-      staleDelivery: state.staleDelivery or not(sub.in(state.subscriptions)),
-      wrongDelivery: state.wrongDelivery or not(sub.in(Matching)) }
+    sub.in(state.pendingNamespace), DeliveryUnblocked(sub),
+    state' = { ...RecordDelivery(sub), pendingNamespace: state.pendingNamespace.exclude(Set(sub)),
+      advertised: state.advertised.union(Set(sub)) }
   }
 
   action NotifyDone(sub) = all {
-    sub.in(state.pendingDone), sub.in(state.advertised), sub != 2 or not(state.blocked),
-    state' = { ...state, pendingDone: state.pendingDone.exclude(Set(sub)), sentDone: state.sentDone.union(Set(sub)),
-      prematureDone: state.prematureDone or state.publishers != Set(),
-      staleDelivery: state.staleDelivery or not(sub.in(state.subscriptions)),
-      wrongDelivery: state.wrongDelivery or not(sub.in(Matching)) }
+    sub.in(state.pendingDone), sub.in(state.advertised), DeliveryUnblocked(sub),
+    state' = { ...RecordDelivery(sub), pendingDone: state.pendingDone.exclude(Set(sub)),
+      sentDone: state.sentDone.union(Set(sub)), prematureDone: state.prematureDone or state.publishers != Set() }
   }
 
   action step = any {

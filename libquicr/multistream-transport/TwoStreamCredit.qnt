@@ -31,50 +31,39 @@ module TwoStreamCredit {
 
   // One byte of queued data on each already-created, marked-active stream.
   // Mark-queue retention and the zero-capacity callback are checked elsewhere.
-  var state: int -> StreamState
-  var usedConn: int
-  var expired: int -> bool
-  var streamLimit: int -> int
-  var connLimit: int
+  type Stream = { phase: StreamState, expired: bool, limit: int, used: int }
+  var state: { streams: int -> Stream, connLimit: int, usedConn: int, selected: Selection }
 
-  var usedStream: int -> int
-  var selected: Selection
-
-  val stateVars = (state, expired, connLimit, streamLimit, usedConn, usedStream, selected)
-
-  action init = all {
-    state' = Streams.mapBy(s => Active),
-    expired' = Streams.mapBy(s => false),
-    connLimit' = InitialConnCredit,
-    streamLimit' = Streams.mapBy(s => (if (s == 1) HighCredit else LowCredit)),
-    usedConn' = 0,
-    usedStream' = Streams.mapBy(s => 0),
-    selected' = NoSelection
+  action init = state' = {
+    streams: Streams.mapBy(s => {
+      phase: Active, expired: false, limit: if (s == 1) HighCredit else LowCredit, used: 0
+    }),
+    connLimit: InitialConnCredit,
+    usedConn: 0,
+    selected: NoSelection
   }
 
-  def Eligible(s) = and {
-    state.get(s) == Active,
-    usedConn < connLimit,
-    usedStream.get(s) < streamLimit.get(s)
+  def Eligible(s) = {
+    val stream = state.streams.get(s)
+    and {
+      stream.phase == Active,
+      state.usedConn < state.connLimit,
+      stream.used < stream.limit
+    }
   }
 
   // The source searches streams in priority order, skipping a stream whose
   // per-stream credit is exhausted. The control disables that eligibility test.
   // Select and callback form one network-thread packet operation: peer grants,
   // expiry marks, and resets cannot interleave between these two model steps.
-  val Pool = Streams.filter(s => state.get(s) == Active and (if (SkipBlockedStreams) Eligible(s) else true))
+  val Pool = Streams.filter(s =>
+    state.streams.get(s).phase == Active and (if (SkipBlockedStreams) Eligible(s) else true))
 
   action Select(s) = all {
-    selected == NoSelection,
+    state.selected == NoSelection,
     s.in(Pool),
     Pool.forall(t => Priority(s) <= Priority(t)),
-    selected' = Selected(s),
-    state' = state,
-    expired' = expired,
-    connLimit' = connLimit,
-    streamLimit' = streamLimit,
-    usedConn' = usedConn,
-    usedStream' = usedStream
+    state' = { ...state, selected: Selected(s) }
   }
 
   // The callback supplies one byte after picoquic caps the offer by packet,
@@ -82,14 +71,17 @@ module TwoStreamCredit {
   action Send(s) = all {
     s.in(Streams),
     Eligible(s),
-    not(expired.get(s)),
-    state' = state.set(s, Sent),
-    usedConn' = usedConn + 1,
-    usedStream' = usedStream.set(s, usedStream.get(s) + 1),
-    selected' = NoSelection,
-    expired' = expired,
-    connLimit' = connLimit,
-    streamLimit' = streamLimit
+    not(state.streams.get(s).expired),
+    state' = {
+      ...state,
+      streams: state.streams.setBy(s, stream => { ...stream, phase: Sent, used: stream.used + 1 }),
+      usedConn: state.usedConn + 1,
+      selected: NoSelection
+    }
+  }
+
+  action CloseStream(s) = state' = {
+    ...state, streams: state.streams.setBy(s, stream => { ...stream, phase: Closed }), selected: NoSelection
   }
 
   // timeq expiry is observed when SendStreamBytes pops the queued object on a
@@ -97,70 +89,40 @@ module TwoStreamCredit {
   action ExpireOnCallback(s) = all {
     s.in(Streams),
     Eligible(s),
-    expired.get(s),
-    state' = state.set(s, Closed),
-    selected' = NoSelection,
-    expired' = expired,
-    connLimit' = connLimit,
-    streamLimit' = streamLimit,
-    usedConn' = usedConn,
-    usedStream' = usedStream
+    state.streams.get(s).expired,
+    CloseStream(s)
   }
 
   action Tick(s) = all {
     AllowExpiry,
-    selected == NoSelection,
+    state.selected == NoSelection,
     s.in(Streams),
-    state.get(s) == Active,
-    not(expired.get(s)),
-    expired' = expired.set(s, true),
-    state' = state,
-    connLimit' = connLimit,
-    streamLimit' = streamLimit,
-    usedConn' = usedConn,
-    usedStream' = usedStream,
-    selected' = selected
+    state.streams.get(s).phase == Active,
+    not(state.streams.get(s).expired),
+    state' = { ...state, streams: state.streams.setBy(s, stream => { ...stream, expired: true }) }
   }
 
   action Reset(s) = all {
     AllowReset,
-    selected == NoSelection,
+    state.selected == NoSelection,
     s.in(Streams),
-    state.get(s) == Active,
-    state' = state.set(s, Closed),
-    selected' = selected,
-    expired' = expired,
-    connLimit' = connLimit,
-    streamLimit' = streamLimit,
-    usedConn' = usedConn,
-    usedStream' = usedStream
+    state.streams.get(s).phase == Active,
+    CloseStream(s)
   }
 
   action GrantConnection = all {
     AllowConnGrant,
-    selected == NoSelection,
-    connLimit < 2,
-    connLimit' = connLimit + 1,
-    state' = state,
-    expired' = expired,
-    streamLimit' = streamLimit,
-    usedConn' = usedConn,
-    usedStream' = usedStream,
-    selected' = selected
+    state.selected == NoSelection,
+    state.connLimit < 2,
+    state' = { ...state, connLimit: state.connLimit + 1 }
   }
 
   action GrantStream(s) = all {
     AllowStreamGrant,
-    selected == NoSelection,
+    state.selected == NoSelection,
     s.in(Streams),
-    streamLimit.get(s) == 0,
-    streamLimit' = streamLimit.set(s, 1),
-    state' = state,
-    expired' = expired,
-    connLimit' = connLimit,
-    usedConn' = usedConn,
-    usedStream' = usedStream,
-    selected' = selected
+    state.streams.get(s).limit == 0,
+    state' = { ...state, streams: state.streams.setBy(s, stream => { ...stream, limit: 1 }) }
   }
 
   action SelectAny = {
@@ -168,7 +130,7 @@ module TwoStreamCredit {
     Select(s)
   }
 
-  val SelectedStream = match selected {
+  val SelectedStream = match state.selected {
     | NoSelection => Set()
     | Selected (s) => Set(s)
   }
@@ -198,44 +160,40 @@ module TwoStreamCredit {
   // Fairness assumptions are external peer credit grants and repeated packet
   // scheduling. They are used only in the no-reset, no-expiry progress cases.
   temporal FairSpecFairness = and {
-    SelectAny.weakFair(stateVars),
-    Resolve.weakFair(stateVars),
-    GrantConnection.weakFair(stateVars),
-    Streams.forall(s => GrantStream(s).weakFair(stateVars))
+    SelectAny.weakFair(state),
+    Resolve.weakFair(state),
+    GrantConnection.weakFair(state),
+    Streams.forall(s => GrantStream(s).weakFair(state))
   }
 
   val TypeOK = and {
-    state.keys() == Streams,
-    and {
-      expired.keys() == Streams,
-      Streams.forall(i => expired.get(i).in(Bool))
-    },
-    connLimit.in(0.to(2)),
-    and {
-      streamLimit.keys() == Streams,
-      Streams.forall(i => streamLimit.get(i).in(0.to(1)))
-    },
-    usedConn.in(0.to(2)),
-    and {
-      usedStream.keys() == Streams,
-      Streams.forall(i => usedStream.get(i).in(0.to(1)))
-    },
+    state.streams.keys() == Streams,
+    Streams.forall(s => {
+      val stream = state.streams.get(s)
+      and {
+        stream.expired.in(Bool),
+        stream.limit.in(0.to(1)),
+        stream.used.in(0.to(1))
+      }
+    }),
+    state.connLimit.in(0.to(2)),
+    state.usedConn.in(0.to(2)),
     SelectedStream.subseteq(Streams)
   }
 
   val NoCreditOverspend = and {
-    usedConn <= connLimit,
-    Streams.forall(s => usedStream.get(s) <= streamLimit.get(s)),
-    usedConn == Streams.filter(s => state.get(s) == Sent).size()
+    state.usedConn <= state.connLimit,
+    Streams.forall(s => state.streams.get(s).used <= state.streams.get(s).limit),
+    state.usedConn == Streams.filter(s => state.streams.get(s).phase == Sent).size()
   }
 
   val SelectedHasCredit = SelectedStream.forall(s => Eligible(s))
 
   val HighestEligibleSelected = SelectedStream.forall(chosen => Streams.forall(s => Eligible(s) implies Priority(chosen) <= Priority(s)))
 
-  val OnlySentUsesCredit = Streams.forall(s => usedStream.get(s) == 1 iff state.get(s) == Sent)
+  val OnlySentUsesCredit = Streams.forall(s => state.streams.get(s).used == 1 iff state.streams.get(s).phase == Sent)
 
-  temporal BothEventuallySent = eventually(state.get(1) == Sent and state.get(2) == Sent)
+  temporal BothEventuallySent = eventually(state.streams.get(1).phase == Sent and state.streams.get(2).phase == Sent)
 
-  temporal LowEventuallySent = eventually(state.get(2) == Sent)
+  temporal LowEventuallySent = eventually(state.streams.get(2).phase == Sent)
 }

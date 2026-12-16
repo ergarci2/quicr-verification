@@ -1,4 +1,6 @@
 module BoundedShardQueue {
+  import Lists as lists from "../../common/Lists"
+
   type WorkKind = StreamMark | DatagramMark | RunnerClose
 
   const QueueCapacity: int
@@ -28,7 +30,7 @@ module BoundedShardQueue {
     postDropAppend' = Set()
   }
 
-  val QueueIds = 1.to(queue.length()).map(i => queue[i - 1])
+  val QueueIds = lists::elements(queue)
 
   // First enqueue to a stream/datagram queue or a one-shot close request.
   // Off-thread callers ask SafeQueue to append the corresponding mark/closure.
@@ -110,11 +112,13 @@ module BoundedShardQueue {
 
   // Work accepted by the API must remain queued or reach the corresponding
   // picoquic call. Neither Enqueue nor Push installs a retry after eviction.
-  val WorkReachable = requested.forall(id => id.in(processed) or id.in(QueueIds))
+  val ReachableWork = processed.union(QueueIds)
 
-  val SecondEnqueueRecoverable = Items.forall(id => pendingCount.get(id) == 2 implies id.in(processed) or id.in(QueueIds))
+  val WorkReachable = requested.subseteq(ReachableWork)
 
-  val PostDropAppendRecovered = postDropAppend.forall(id => id.in(processed) or id.in(QueueIds))
+  val SecondEnqueueRecoverable = Items.filter(id => pendingCount.get(id) == 2).subseteq(ReachableWork)
+
+  val PostDropAppendRecovered = postDropAppend.subseteq(ReachableWork)
 
   temporal EventuallyProcessed = Items.forall(id => always(id.in(requested) implies eventually(id.in(processed))))
 }

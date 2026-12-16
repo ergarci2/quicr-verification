@@ -47,10 +47,12 @@ module FetchDelivery {
       orderBad: state.orderBad or (state.last != -1 and not(First(state.last, Set(id)))) }
   }
 
+  val ReleasedOwnership = { ...state, requestLive: false, dataLive: false }
+
   action Finish = all {
     state.phase == "ok", state.sent == Requested, state.arrived == state.sent,
     state.delivered == state.arrived, not(state.fin),
-    state' = { ...state, fin: true, phase: "done", requestLive: false, dataLive: false }
+    state' = { ...ReleasedOwnership, fin: true, phase: "done" }
   }
 
   action Cancel = all {
@@ -61,7 +63,7 @@ module FetchDelivery {
 
   action ReceiveReset = all {
     state.phase.in(Set("waiting", "ok")),
-    state' = { ...state, phase: "reset", requestLive: false, dataLive: false }
+    state' = { ...ReleasedOwnership, phase: "reset" }
   }
 
   action step = any {

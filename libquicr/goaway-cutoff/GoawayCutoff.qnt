@@ -1,4 +1,6 @@
 module GoawayCutoff {
+  import RequestIds as ids from "../../common/RequestIds"
+
   type GoawayMode = Sender | Receiver
   type CloseReason = NoClose | InvalidRequestId
   type OutboundGoaway = NotSent | WithoutCutoff | WithCutoff (int)
@@ -13,7 +15,7 @@ module GoawayCutoff {
 
   pure val Assumptions = and {
     Mode.in(Set(Sender, Receiver)),
-    IdParity.in(Set(0, 1)),
+    IdParity.in(ids::StartIds),
     IncomingCutoffs.subseteq(Nat),
     IncludeCutoff.in(Bool),
     GuardPostSend.in(Bool),
@@ -22,43 +24,42 @@ module GoawayCutoff {
   assume ValidAssumptions = Assumptions
 
   // IDs have peer parity on the sending path and local parity on receipt.
-  pure val RequestIds = Set(IdParity, IdParity + 2)
+  pure val RequestIds = Set(IdParity, ids::advance(IdParity, 1))
 
   // The extra ID provides a cutoff after both modeled requests are processed.
-  pure val CutoffIds = RequestIds.union(Set(IdParity + 4))
+  pure val CutoffIds = RequestIds.union(Set(ids::advance(IdParity, 2)))
 
-  var outgoing: OutboundGoaway
-  var afterSend: Set[int]
-  var peerNotified: bool
-  var issued: Set[int]
-  var arrived: Set[int]
-
-  var rejected: Set[int]
-  var accepted: Set[int]
-  var closeReason: CloseReason
-  var migrating: bool
-  var processed: Set[int]
-  var receivedCutoff: ReceivedCutoff
-
-  val stateVars = (outgoing, issued, peerNotified, arrived, afterSend, accepted, rejected, processed, receivedCutoff, closeReason, migrating)
-
-  action init = all {
-    outgoing' = NotSent,
-    issued' = Set(),
-    peerNotified' = false,
-    arrived' = Set(),
-    afterSend' = Set(),
-    accepted' = Set(),
-    rejected' = Set(),
-    processed' = Set(),
-    receivedCutoff' = NoCutoffReceived,
-    closeReason' = NoClose,
-    migrating' = false
+  var state: {
+    outgoing: OutboundGoaway,
+    afterSend: Set[int],
+    peerNotified: bool,
+    issued: Set[int],
+    arrived: Set[int],
+    rejected: Set[int],
+    accepted: Set[int],
+    closeReason: CloseReason,
+    migrating: bool,
+    processed: Set[int],
+    receivedCutoff: ReceivedCutoff,
   }
 
-  val FirstUnprocessed = CutoffIds.exclude(processed).filter(id => CutoffIds.forall(lower => lower < id implies lower.in(processed))).chooseSome()
+  action init = state' = {
+    outgoing: NotSent,
+    issued: Set(),
+    peerNotified: false,
+    arrived: Set(),
+    afterSend: Set(),
+    accepted: Set(),
+    rejected: Set(),
+    processed: Set(),
+    receivedCutoff: NoCutoffReceived,
+    closeReason: NoClose,
+    migrating: false,
+  }
 
-  val AdvertisedIds = match outgoing {
+  val FirstUnprocessed = CutoffIds.exclude(state.processed).filter(id => CutoffIds.forall(lower => lower < id implies lower.in(state.processed))).chooseSome()
+
+  val AdvertisedIds = match state.outgoing {
     | WithCutoff (id) => Set(id)
     | _ => Set()
   }
@@ -67,131 +68,66 @@ module GoawayCutoff {
   // The pinned source also allows sending the control message without it.
   action SendGoaway = all {
     Mode == Sender,
-    outgoing == NotSent,
-    outgoing' = if (IncludeCutoff) WithCutoff(FirstUnprocessed) else WithoutCutoff,
-    issued' = issued,
-    peerNotified' = peerNotified,
-    arrived' = arrived,
-    afterSend' = afterSend,
-    accepted' = accepted,
-    rejected' = rejected,
-    processed' = processed,
-    receivedCutoff' = receivedCutoff,
-    closeReason' = closeReason,
-    migrating' = migrating
+    state.outgoing == NotSent,
+    state' = { ...state, outgoing: if (IncludeCutoff) WithCutoff(FirstUnprocessed) else WithoutCutoff },
   }
 
   action ReceiveNotice = all {
-    outgoing != NotSent,
-    not(peerNotified),
-    peerNotified' = true,
-    outgoing' = outgoing,
-    issued' = issued,
-    arrived' = arrived,
-    afterSend' = afterSend,
-    accepted' = accepted,
-    rejected' = rejected,
-    processed' = processed,
-    receivedCutoff' = receivedCutoff,
-    closeReason' = closeReason,
-    migrating' = migrating
+    state.outgoing != NotSent,
+    not(state.peerNotified),
+    state' = { ...state, peerNotified: true },
   }
 
-  action IssueRequest = all {
-    Mode == Sender,
-    not(peerNotified),
-    {
-      val id = IdParity + 2 * issued.size()
-      all {
-        id.in(RequestIds),
-        issued' = issued.union(Set(id))
-      }
-    },
-    outgoing' = outgoing,
-    peerNotified' = peerNotified,
-    arrived' = arrived,
-    afterSend' = afterSend,
-    accepted' = accepted,
-    rejected' = rejected,
-    processed' = processed,
-    receivedCutoff' = receivedCutoff,
-    closeReason' = closeReason,
-    migrating' = migrating
+  action IssueRequest = {
+    val id = ids::advance(IdParity, state.issued.size())
+    all {
+      Mode == Sender,
+      not(state.peerNotified),
+      id.in(RequestIds),
+      state' = { ...state, issued: state.issued.union(Set(id)) },
+    }
   }
 
   // Each issued ID can arrive once. Duplicate requests are a separate path.
   // A request can arrive after the local send even if the peer has yet to see it.
-  action RequestArrives(id) = all {
-    id.in(issued.exclude(arrived)),
-    {
-      val reject = outgoing != NotSent and (GuardPostSend or AdvertisedIds.exists(cutoff => id >= cutoff))
-      all {
-        accepted' = (if (reject) accepted else accepted.union(Set(id))),
-        rejected' = (if (reject) rejected.union(Set(id)) else rejected)
-      }
-    },
-    arrived' = arrived.union(Set(id)),
-    afterSend' = (if (outgoing != NotSent) afterSend.union(Set(id)) else afterSend),
-    outgoing' = outgoing,
-    issued' = issued,
-    peerNotified' = peerNotified,
-    processed' = processed,
-    receivedCutoff' = receivedCutoff,
-    closeReason' = closeReason,
-    migrating' = migrating
+  action RequestArrives(id) = {
+    val sent = state.outgoing != NotSent
+    val reject = sent and (GuardPostSend or AdvertisedIds.exists(cutoff => id >= cutoff))
+    all {
+      id.in(state.issued.exclude(state.arrived)),
+      state' = {
+        ...state,
+        accepted: if (reject) state.accepted else state.accepted.union(Set(id)),
+        rejected: if (reject) state.rejected.union(Set(id)) else state.rejected,
+        arrived: state.arrived.union(Set(id)),
+        afterSend: if (sent) state.afterSend.union(Set(id)) else state.afterSend,
+      },
+    }
   }
 
   // Only processing before the send contributes to its advertised cutoff.
   action ProcessBeforeGoaway(id) = all {
-    outgoing == NotSent,
-    id.in(accepted.exclude(processed)),
-    processed' = processed.union(Set(id)),
-    outgoing' = outgoing,
-    issued' = issued,
-    peerNotified' = peerNotified,
-    arrived' = arrived,
-    afterSend' = afterSend,
-    accepted' = accepted,
-    rejected' = rejected,
-    receivedCutoff' = receivedCutoff,
-    closeReason' = closeReason,
-    migrating' = migrating
+    state.outgoing == NotSent,
+    id.in(state.accepted.exclude(state.processed)),
+    state' = { ...state, processed: state.processed.union(Set(id)) },
   }
-
-  pure def WrongParity(id) = id % 2 != IdParity
 
   action ReceivePeerGoaway(id) = all {
     Mode == Receiver,
-    receivedCutoff == NoCutoffReceived,
+    state.receivedCutoff == NoCutoffReceived,
     id.in(IncomingCutoffs),
-    receivedCutoff' = CutoffReceived(id),
-    closeReason' = (if (ValidateParity and WrongParity(id)) InvalidRequestId else NoClose),
-    outgoing' = outgoing,
-    issued' = issued,
-    peerNotified' = peerNotified,
-    arrived' = arrived,
-    afterSend' = afterSend,
-    accepted' = accepted,
-    rejected' = rejected,
-    processed' = processed,
-    migrating' = migrating
+    state' = {
+      ...state,
+      receivedCutoff: CutoffReceived(id),
+      closeReason: (if (ValidateParity and not(ids::hasParity(id, IdParity))) InvalidRequestId else NoClose),
+    },
   }
 
   action StartMigration = all {
-    receivedCutoff != NoCutoffReceived,
-    closeReason == NoClose,
-    not(migrating),
-    migrating' = true,
-    outgoing' = outgoing,
-    issued' = issued,
-    peerNotified' = peerNotified,
-    arrived' = arrived,
-    afterSend' = afterSend,
-    accepted' = accepted,
-    rejected' = rejected,
-    processed' = processed,
-    receivedCutoff' = receivedCutoff,
-    closeReason' = closeReason
+    state.receivedCutoff != NoCutoffReceived,
+    state.closeReason == NoClose,
+    not(state.migrating),
+    state' = { ...state, migrating: true },
   }
 
   action ReceiveAnyGoaway = {
@@ -215,48 +151,48 @@ module GoawayCutoff {
   }
 
   temporal ReceiverSpecFairness = and {
-    ReceiveAnyGoaway.weakFair(stateVars),
-    StartMigration.weakFair(stateVars)
+    ReceiveAnyGoaway.weakFair(state),
+    StartMigration.weakFair(state)
   }
 
   val TypeOK = and {
     AdvertisedIds.subseteq(CutoffIds),
-    issued.subseteq(RequestIds),
-    peerNotified.in(Bool),
-    arrived.subseteq(issued),
-    afterSend.subseteq(arrived),
-    accepted.subseteq(arrived),
-    rejected.subseteq(arrived),
-    processed.subseteq(accepted.exclude(afterSend)),
-    match receivedCutoff {
+    state.issued.subseteq(RequestIds),
+    state.peerNotified.in(Bool),
+    state.arrived.subseteq(state.issued),
+    state.afterSend.subseteq(state.arrived),
+    state.accepted.subseteq(state.arrived),
+    state.rejected.subseteq(state.arrived),
+    state.processed.subseteq(state.accepted.exclude(state.afterSend)),
+    match state.receivedCutoff {
       | NoCutoffReceived => true
       | CutoffReceived (id) => id.in(IncomingCutoffs)
     },
-    migrating.in(Bool)
+    state.migrating.in(Bool)
   }
 
-  val ExactlyOneOutcome = arrived == accepted.union(rejected) and accepted.intersect(rejected) == Set()
+  val ExactlyOneOutcome = state.arrived == state.accepted.union(state.rejected) and state.accepted.intersect(state.rejected) == Set()
 
-  val ControlGoawayHasRequestId = outgoing != WithoutCutoff
+  val ControlGoawayHasRequestId = state.outgoing != WithoutCutoff
 
   val CutoffReflectsHistory = AdvertisedIds.forall(cutoff =>
-    not(cutoff.in(processed)) and RequestIds.forall(id => id < cutoff implies id.in(processed))
+    not(cutoff.in(state.processed)) and RequestIds.forall(id => id < cutoff implies id.in(state.processed))
   )
 
-  val NoNewArrivalBelowCutoff = AdvertisedIds.forall(cutoff => afterSend.forall(id => id >= cutoff))
+  val NoNewArrivalBelowCutoff = AdvertisedIds.forall(cutoff => state.afterSend.forall(id => id >= cutoff))
 
-  val CutoffRangeRejected = AdvertisedIds.forall(cutoff => afterSend.forall(id => id >= cutoff implies id.in(rejected)))
+  val CutoffRangeRejected = AdvertisedIds.forall(cutoff => state.afterSend.forall(id => id >= cutoff implies id.in(state.rejected)))
 
-  val RejectAllPostGoaway = afterSend.subseteq(rejected)
+  val RejectAllPostGoaway = state.afterSend.subseteq(state.rejected)
 
-  val BadReceivedCutoff = match receivedCutoff {
+  val BadReceivedCutoff = match state.receivedCutoff {
     | NoCutoffReceived => false
-    | CutoffReceived (id) => WrongParity(id)
+    | CutoffReceived (id) => id % 2 != IdParity
   }
 
-  val InvalidParityCloses = BadReceivedCutoff implies closeReason == InvalidRequestId
+  val InvalidParityCloses = BadReceivedCutoff implies state.closeReason == InvalidRequestId
 
-  val NoMigrationOnInvalidCutoff = BadReceivedCutoff implies not(migrating)
+  val NoMigrationOnInvalidCutoff = BadReceivedCutoff implies not(state.migrating)
 
-  temporal ValidCutoffEventuallyMigrates = leadsTo(receivedCutoff != NoCutoffReceived and not(BadReceivedCutoff), migrating)
+  temporal ValidCutoffEventuallyMigrates = leadsTo(state.receivedCutoff != NoCutoffReceived and not(BadReceivedCutoff), state.migrating)
 }

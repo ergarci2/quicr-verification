@@ -12,136 +12,107 @@ module ReceiveNotification {
   }
   assume ValidAssumptions = Assumptions
 
-  var pending: bool
-  var buffered: int
-  var delivering: bool
-  var arrived: int
-  var queue: List[Notification]
-  var delivered: int
+  var state: {
+    pending: bool,
+    buffered: int,
+    delivering: bool,
+    arrived: int,
+    queue: List[Notification],
+    delivered: int,
+    turnRead: bool,
+    closeDelivered: bool,
+    closed: bool,
+    released: bool,
+  }
 
-  var turnRead: bool
-  var closeDelivered: bool
-  var closed: bool
-  var released: bool
-
-  val stateVars = (arrived, buffered, delivered, queue, pending, delivering, turnRead, closed, closeDelivered, released)
-
-  action init = all {
-    arrived' = 0,
-    buffered' = 0,
-    delivered' = 0,
-    queue' = [],
-    pending' = false,
-    delivering' = false,
-    turnRead' = false,
-    closed' = false,
-    closeDelivered' = false,
-    released' = false
+  action init = state' = {
+    arrived: 0,
+    buffered: 0,
+    delivered: 0,
+    queue: [],
+    pending: false,
+    delivering: false,
+    turnRead: false,
+    closed: false,
+    closeDelivered: false,
+    released: false,
   }
 
   // The network callback appends bytes, then queues one receive notification.
   action Arrive(count) = all {
-    not(closed) and not(released),
+    not(state.closed) and not(state.released),
     count.in(1.to(MaxChunk)),
-    arrived + count <= MaxBytes,
-    arrived' = arrived + count,
-    buffered' = buffered + count,
-    queue' = (if (pending) queue else queue.append(ReceiveReady)),
-    pending' = true,
-    delivered' = delivered,
-    delivering' = delivering,
-    turnRead' = turnRead,
-    closed' = closed,
-    closeDelivered' = closeDelivered,
-    released' = released
+    state.arrived + count <= MaxBytes,
+    state' = {
+      ...state,
+      arrived: state.arrived + count,
+      buffered: state.buffered + count,
+      queue: (if (state.pending) state.queue else state.queue.append(ReceiveReady)),
+      pending: true,
+    },
   }
 
   action StartRecv = all {
-    (queue.length() > 0 and queue.head() == ReceiveReady) and not(delivering),
-    queue' = queue.tail(),
-    delivering' = true,
-    pending' = false,
-    turnRead' = false,
-    arrived' = arrived,
-    buffered' = buffered,
-    delivered' = delivered,
-    closed' = closed,
-    closeDelivered' = closeDelivered,
-    released' = released
+    (state.queue.length() > 0 and state.queue.head() == ReceiveReady) and not(state.delivering),
+    state' = {
+      ...state,
+      queue: state.queue.tail(),
+      delivering: true,
+      pending: false,
+      turnRead: false,
+    },
   }
 
   // One byte stands for one complete unit of work in the bounded delegate turn.
   action ConsumeOne = all {
-    (delivering and not(turnRead)) and buffered > 0,
-    buffered' = buffered - 1,
-    delivered' = delivered + 1,
-    turnRead' = true,
-    arrived' = arrived,
-    queue' = queue,
-    pending' = pending,
-    delivering' = delivering,
-    closed' = closed,
-    closeDelivered' = closeDelivered,
-    released' = released
+    (state.delivering and not(state.turnRead)) and state.buffered > 0,
+    state' = {
+      ...state,
+      buffered: state.buffered - 1,
+      delivered: state.delivered + 1,
+      turnRead: true,
+    },
   }
 
   // The delegate requeues itself before the delivering flag is cleared.
   action FinishRecv = all {
-    delivering and (turnRead or buffered == 0),
-    queue' = (if (buffered > 0 and not(pending)) queue.append(ReceiveReady) else queue),
-    pending' = (if (buffered > 0) true else pending),
-    delivering' = false,
-    turnRead' = false,
-    arrived' = arrived,
-    buffered' = buffered,
-    delivered' = delivered,
-    closed' = closed,
-    closeDelivered' = closeDelivered,
-    released' = released
+    state.delivering and (state.turnRead or state.buffered == 0),
+    state' = {
+      ...state,
+      queue: (if (state.buffered > 0 and not(state.pending)) state.queue.append(ReceiveReady) else state.queue),
+      pending: (if (state.buffered > 0) true else state.pending),
+      delivering: false,
+      turnRead: false,
+    },
   }
 
   action ReceiveFin = all {
-    not(closed),
-    closed' = true,
-    queue' = queue.append(StreamClosed),
-    arrived' = arrived,
-    buffered' = buffered,
-    delivered' = delivered,
-    pending' = pending,
-    delivering' = delivering,
-    turnRead' = turnRead,
-    closeDelivered' = closeDelivered,
-    released' = released
+    not(state.closed),
+    state' = {
+      ...state,
+      closed: true,
+      queue: state.queue.append(StreamClosed),
+    },
   }
 
   // The single callback executor puts close behind a pending receive turn.
   action ProcessClose = all {
-    (queue.length() > 0 and queue.head() == StreamClosed) and not(delivering),
-    queue' = (if (pending and DeferClose) queue.tail().append(StreamClosed) else queue.tail()),
-    closeDelivered' = (if (pending and DeferClose) closeDelivered else true),
-    arrived' = arrived,
-    buffered' = buffered,
-    delivered' = delivered,
-    pending' = pending,
-    delivering' = delivering,
-    turnRead' = turnRead,
-    closed' = closed,
-    released' = released
+    (state.queue.length() > 0 and state.queue.head() == StreamClosed) and not(state.delivering),
+    state' = {
+      ...state,
+      queue: (if (state.pending and DeferClose) state.queue.tail().append(StreamClosed) else state.queue.tail()),
+      closeDelivered: (if (state.pending and DeferClose) state.closeDelivered else true),
+    },
   }
 
   // The network sweep can run independently of callback delivery.
   action Sweep = all {
-    ((closed and not(pending)) and not(delivering)) and not(released),
-    released' = true,
-    buffered' = 0,
-    arrived' = arrived,
-    delivered' = delivered,
-    queue' = queue,
-    pending' = pending,
-    delivering' = delivering,
-    turnRead' = turnRead,
-    closeDelivered' = closeDelivered,
-    closed' = closed
+    ((state.closed and not(state.pending)) and not(state.delivering)) and not(state.released),
+    state' = {
+      ...state,
+      released: true,
+      buffered: 0,
+    },
   }
 
   action step = any {
@@ -158,34 +129,32 @@ module ReceiveNotification {
   }
 
   temporal SpecFairness = and {
-    StartRecv.weakFair(stateVars),
-    ConsumeOne.weakFair(stateVars),
-    FinishRecv.weakFair(stateVars),
-    ProcessClose.weakFair(stateVars)
+    StartRecv.weakFair(state),
+    ConsumeOne.weakFair(state),
+    FinishRecv.weakFair(state),
+    ProcessClose.weakFair(state)
   }
 
   val TypeOK = and {
-    arrived.in(0.to(MaxBytes)),
-    buffered.in(0.to(MaxBytes)),
-    delivered.in(0.to(MaxBytes)),
-    pending.in(Bool) and delivering.in(Bool),
-    turnRead.in(Bool) and closed.in(Bool),
-    closeDelivered.in(Bool) and released.in(Bool)
+    state.arrived.in(0.to(MaxBytes)),
+    state.buffered.in(0.to(MaxBytes)),
+    state.delivered.in(0.to(MaxBytes)),
+    state.pending.in(Bool) and state.delivering.in(Bool),
+    state.turnRead.in(Bool) and state.closed.in(Bool),
+    state.closeDelivered.in(Bool) and state.released.in(Bool)
   }
 
-  val RecvQueued = 1.to(queue.length()).exists(i => queue[i - 1] == ReceiveReady)
+  val RecvCount = state.queue.select(notification => notification == ReceiveReady).length()
 
-  val RecvCount = 1.to(queue.length()).filter(i => queue[i - 1] == ReceiveReady).size()
+  val ByteAccounting = state.arrived == state.delivered + state.buffered
 
-  val ByteAccounting = arrived == delivered + buffered
+  val NotificationCoverage = state.buffered > 0 and not(state.delivering) implies state.pending
 
-  val NotificationCoverage = buffered > 0 and not(delivering) implies pending
+  val AtMostOnePending = RecvCount <= 1 and (state.pending iff RecvCount > 0)
 
-  val AtMostOnePending = RecvCount <= 1 and (pending iff RecvQueued)
+  val SafeReclaim = state.released implies ((state.closed and not(state.pending)) and not(state.delivering)) and state.buffered == 0
 
-  val SafeReclaim = released implies ((closed and not(pending)) and not(delivering)) and buffered == 0
+  val CloseAfterData = state.closeDelivered implies state.delivered == state.arrived
 
-  val CloseAfterData = closeDelivered implies delivered == arrived
-
-  temporal EventualClose = always(closed implies eventually(closeDelivered))
+  temporal EventualClose = always(state.closed implies eventually(state.closeDelivered))
 }

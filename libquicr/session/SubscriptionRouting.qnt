@@ -1,4 +1,7 @@
 module SubscriptionRouting {
+  import RequestIds as ids from "../../common/RequestIds"
+  import SetFunctions as sets from "../../common/SetFunctions"
+
   type SubscriptionPhase = Idle | Pending | Active | Cancelled | Closed
   type TrackAlias = NoAlias | Alias (int)
   type RegisteredRequest = NoRequest | RequestId (int)
@@ -14,7 +17,7 @@ module SubscriptionRouting {
   const StartRequestId: int
 
   pure val Assumptions = and {
-    StartRequestId.in(Set(0, 1)),
+    StartRequestId.in(ids::StartIds),
     AllowAliasCollision.in(Bool),
     ReuseWithPendingHeader.in(Bool)
   }
@@ -24,160 +27,118 @@ module SubscriptionRouting {
 
   pure val Aliases = Set(11, 12)
 
-  var nextRequestId: int
-  var bound: int -> bool
-  var phase: int -> SubscriptionPhase
-  var aliasOf: int -> TrackAlias
-  var aliasOwner: int -> AliasOwner
-  var registeredRequestId: int -> RegisteredRequest
+  type TrackState = { phase: SubscriptionPhase, alias: TrackAlias, requestId: RegisteredRequest, bound: bool }
 
-  var lastDelivery: Delivery
-
-  var inFlight: Set[int]
-  var closeReason: CloseReason
-  var duplicate: AliasCollision
+  var state: {
+    nextRequestId: int, tracks: int -> TrackState, aliasOwner: int -> AliasOwner,
+    lastDelivery: Delivery, inFlight: Set[int], duplicate: AliasCollision, closeReason: CloseReason
+  }
 
   def OwnerFor(alias) = match alias {
     | NoAlias => NoOwner
-    | Alias (id) => aliasOwner.get(id)
+    | Alias (id) => state.aliasOwner.get(id)
   }
 
   def ClearOwner(alias) = match alias {
-    | NoAlias => aliasOwner
-    | Alias (id) => aliasOwner.set(id, NoOwner)
+    | NoAlias => state.aliasOwner
+    | Alias (id) => state.aliasOwner.set(id, NoOwner)
   }
 
-  action init = all {
-    phase' = Tracks.mapBy(t => Idle),
-    registeredRequestId' = Tracks.mapBy(t => NoRequest),
-    nextRequestId' = StartRequestId,
-    aliasOf' = Tracks.mapBy(t => NoAlias),
-    aliasOwner' = Aliases.mapBy(a => NoOwner),
-    bound' = Tracks.mapBy(t => false),
-    lastDelivery' = NoDelivery,
-    inFlight' = Set(),
-    duplicate' = NoCollision,
-    closeReason' = NoClose
+  action init = state' = {
+    nextRequestId: StartRequestId,
+    tracks: Tracks.mapBy(t => { phase: Idle, alias: NoAlias, requestId: NoRequest, bound: false }),
+    aliasOwner: Aliases.mapBy(a => NoOwner),
+    lastDelivery: NoDelivery,
+    inFlight: Set(),
+    duplicate: NoCollision,
+    closeReason: NoClose
   }
 
   // GetNextRequestID increments the session counter by two. Open is the
   // subscription request path that stores the handler by request ID.
-  action Open(t) = all {
-    t.in(Tracks),
-    phase.get(t) == Idle,
-    nextRequestId <= 3,
-    phase' = phase.set(t, Pending),
-    registeredRequestId' = registeredRequestId.set(t, RequestId(nextRequestId)),
-    nextRequestId' = nextRequestId + 2,
-    aliasOf' = aliasOf,
-    aliasOwner' = aliasOwner,
-    bound' = bound,
-    lastDelivery' = lastDelivery,
-    inFlight' = inFlight,
-    duplicate' = duplicate,
-    closeReason' = closeReason
+  action Open(t) = {
+    val track = state.tracks.get(t)
+    all {
+      t.in(Tracks),
+      track.phase == Idle,
+      state.nextRequestId <= 3,
+      state' = { ...state,
+        tracks: state.tracks.set(t, { ...track, phase: Pending, requestId: RequestId(state.nextRequestId) }),
+        nextRequestId: ids::advance(state.nextRequestId, 1) }
+    }
   }
 
   // SUBSCRIBE_OK updates the handler and assigns the alias map entry. With a
   // conflicting alias, the source overwrites the owner. The control receives
   // the same response and records closure before changing the routing map.
-  action Confirm(t, a) = all {
-    t.in(Tracks),
-    a.in(Aliases),
-    phase.get(t) == Pending,
-    {
-      val owner = aliasOwner.get(a)
-      val collision = owner != NoOwner
-      val reject = collision and not(AllowAliasCollision)
-      all {
-        (collision or ReuseWithPendingHeader) or not(inFlight.exists(old => aliasOf.get(old) == Alias(a))),
-        duplicate' = match owner {
-          | NoOwner => duplicate
-          | OwnedBy (track) => DuplicateAlias({ alias: a, owner: track })
+  action Confirm(t, a) = {
+    val track = state.tracks.get(t)
+    val owner = state.aliasOwner.get(a)
+    val collision = owner != NoOwner
+    val reject = collision and not(AllowAliasCollision)
+    all {
+      t.in(Tracks),
+      a.in(Aliases),
+      track.phase == Pending,
+      (collision or ReuseWithPendingHeader) or not(state.inFlight.exists(old => state.tracks.get(old).alias == Alias(a))),
+      state' = { ...state,
+        duplicate: match owner {
+          | NoOwner => state.duplicate
+          | OwnedBy (existing) => DuplicateAlias({ alias: a, owner: existing })
         },
-        closeReason' = (if (reject) DuplicateTrackAlias else closeReason),
-        phase' = (if (reject) phase else phase.set(t, Active)),
-        aliasOf' = (if (reject) aliasOf else aliasOf.set(t, Alias(a))),
-        aliasOwner' = (if (reject) aliasOwner else aliasOwner.set(a, OwnedBy(t)))
-      }
-    },
-    registeredRequestId' = registeredRequestId,
-    nextRequestId' = nextRequestId,
-    bound' = bound,
-    lastDelivery' = lastDelivery,
-    inFlight' = inFlight
+        closeReason: if (reject) DuplicateTrackAlias else state.closeReason,
+        tracks: if (reject) state.tracks else state.tracks.set(t, { ...track, phase: Active, alias: Alias(a) }),
+        aliasOwner: if (reject) state.aliasOwner else state.aliasOwner.set(a, OwnedBy(t)) }
+    }
   }
 
   // A subgroup stream binds its handler once, using the current alias map.
-  action Bind(t) = all {
-    t.in(Tracks),
-    phase.get(t) == Active,
-    aliasOf.get(t) != NoAlias,
-    OwnerFor(aliasOf.get(t)) == OwnedBy(t),
-    not(bound.get(t)),
-    bound' = bound.set(t, true),
-    phase' = phase,
-    registeredRequestId' = registeredRequestId,
-    nextRequestId' = nextRequestId,
-    aliasOf' = aliasOf,
-    aliasOwner' = aliasOwner,
-    lastDelivery' = lastDelivery,
-    inFlight' = inFlight,
-    duplicate' = duplicate,
-    closeReason' = closeReason
+  action Bind(t) = {
+    val track = state.tracks.get(t)
+    all {
+      t.in(Tracks),
+      track.phase == Active,
+      track.alias != NoAlias,
+      OwnerFor(track.alias) == OwnedBy(t),
+      not(track.bound),
+      state' = { ...state, tracks: state.tracks.set(t, { ...track, bound: true }) }
+    }
   }
 
   // UnsubscribeTrack calls RemoveSubscribeTrack with remove_handler = true. It
   // clears both map entries and marks the handler inactive.
-  action Cancel(t) = all {
-    t.in(Tracks),
-    phase.get(t) == Active,
-    phase' = phase.set(t, Cancelled),
-    registeredRequestId' = registeredRequestId.set(t, NoRequest),
-    aliasOwner' = ClearOwner(aliasOf.get(t)),
-    nextRequestId' = nextRequestId,
-    aliasOf' = aliasOf,
-    bound' = bound,
-    lastDelivery' = lastDelivery,
-    inFlight' = inFlight,
-    duplicate' = duplicate,
-    closeReason' = closeReason
+  action Cancel(t) = {
+    val track = state.tracks.get(t)
+    all {
+      t.in(Tracks),
+      track.phase == Active,
+      state' = { ...state,
+        tracks: state.tracks.set(t, { ...track, phase: Cancelled, requestId: NoRequest }),
+        aliasOwner: ClearOwner(track.alias) }
+    }
   }
 
   // Closing the stream removes the linked request and its alias. If local
   // cancellation already removed the record, the later close cannot erase an
   // alias that now belongs to another request.
-  action CloseRequest(t) = all {
-    t.in(Tracks),
-    phase.get(t).in(Set(Pending, Active, Cancelled)),
-    phase' = phase.set(t, Closed),
-    registeredRequestId' = registeredRequestId.set(t, NoRequest),
-    aliasOwner' = (if (registeredRequestId.get(t) == NoRequest)
-      aliasOwner
-    else
-      ClearOwner(aliasOf.get(t))),
-    nextRequestId' = nextRequestId,
-    aliasOf' = aliasOf,
-    bound' = bound,
-    lastDelivery' = lastDelivery,
-    inFlight' = inFlight,
-    duplicate' = duplicate,
-    closeReason' = closeReason
+  action CloseRequest(t) = {
+    val track = state.tracks.get(t)
+    all {
+      t.in(Tracks),
+      track.phase.in(Set(Pending, Active, Cancelled)),
+      state' = { ...state,
+        tracks: state.tracks.set(t, { ...track, phase: Closed, requestId: NoRequest }),
+        aliasOwner: if (track.requestId == NoRequest) state.aliasOwner else ClearOwner(track.alias) }
+    }
   }
 
-  action CloseBound(t) = all {
-    t.in(Tracks),
-    bound.get(t),
-    bound' = bound.set(t, false),
-    phase' = phase,
-    registeredRequestId' = registeredRequestId,
-    nextRequestId' = nextRequestId,
-    aliasOf' = aliasOf,
-    aliasOwner' = aliasOwner,
-    lastDelivery' = lastDelivery,
-    inFlight' = inFlight,
-    duplicate' = duplicate,
-    closeReason' = closeReason
+  action CloseBound(t) = {
+    val track = state.tracks.get(t)
+    all {
+      t.in(Tracks),
+      track.bound,
+      state' = { ...state, tracks: state.tracks.set(t, { ...track, bound: false }) }
+    }
   }
 
   // At most one unbound subgroup header per track is in flight. The origin is
@@ -185,56 +146,33 @@ module SubscriptionRouting {
   // when the local request is cancelled or closed.
   action SendNew(t) = all {
     t.in(Tracks),
-    phase.get(t) == Active,
-    not(t.in(inFlight)),
-    inFlight' = inFlight.union(Set(t)),
-    phase' = phase,
-    registeredRequestId' = registeredRequestId,
-    nextRequestId' = nextRequestId,
-    aliasOf' = aliasOf,
-    aliasOwner' = aliasOwner,
-    bound' = bound,
-    lastDelivery' = lastDelivery,
-    duplicate' = duplicate,
-    closeReason' = closeReason
+    state.tracks.get(t).phase == Active,
+    not(t.in(state.inFlight)),
+    state' = { ...state, inFlight: state.inFlight.union(Set(t)) }
   }
 
   action ReceiveNew(t) = {
-    val recipient = OwnerFor(aliasOf.get(t))
+    val recipient = OwnerFor(state.tracks.get(t).alias)
     all {
-      t.in(inFlight),
-      inFlight' = inFlight.exclude(Set(t)),
-      lastDelivery' = NewDelivery({ origin: t, recipient: recipient }),
-      phase' = phase,
-      registeredRequestId' = registeredRequestId,
-      nextRequestId' = nextRequestId,
-      aliasOf' = aliasOf,
-      aliasOwner' = aliasOwner,
-      bound' = bound,
-      duplicate' = duplicate,
-      closeReason' = closeReason
+      t.in(state.inFlight),
+      state' = { ...state, inFlight: state.inFlight.exclude(Set(t)),
+        lastDelivery: NewDelivery({ origin: t, recipient: recipient }) }
     }
   }
 
   // OnRecvStream retains the already-bound handler and calls ObjectReceived
   // without consulting the handler's current subscription status.
-  action ReceiveBound(t) = all {
-    t.in(Tracks),
-    bound.get(t),
-    lastDelivery' = BoundDelivery({ track: t, phase: phase.get(t) }),
-    phase' = phase,
-    registeredRequestId' = registeredRequestId,
-    nextRequestId' = nextRequestId,
-    aliasOf' = aliasOf,
-    aliasOwner' = aliasOwner,
-    bound' = bound,
-    inFlight' = inFlight,
-    duplicate' = duplicate,
-    closeReason' = closeReason
+  action ReceiveBound(t) = {
+    val track = state.tracks.get(t)
+    all {
+      t.in(Tracks),
+      track.bound,
+      state' = { ...state, lastDelivery: BoundDelivery({ track: t, phase: track.phase }) }
+    }
   }
 
   action step = all {
-    closeReason == NoClose,
+    state.closeReason == NoClose,
     {
       nondet t = Tracks.oneOf()
       any {
@@ -259,66 +197,53 @@ module SubscriptionRouting {
   pure val Owners = Set(NoOwner).union(Tracks.map(track => OwnedBy(track)))
 
   val TypeOK = and {
-    phase.keys() == Tracks,
-    and {
-      registeredRequestId.keys() == Tracks,
-      Tracks.forall(i => registeredRequestId.get(i).in(RequestIds))
-    },
-    nextRequestId.in(0.to(5)),
-    and {
-      aliasOf.keys() == Tracks,
-      Tracks.forall(i => aliasOf.get(i).in(TrackAliases))
-    },
-    and {
-      aliasOwner.keys() == Aliases,
-      Aliases.forall(i => aliasOwner.get(i).in(Owners))
-    },
-    and {
-      bound.keys() == Tracks,
-      Tracks.forall(i => bound.get(i).in(Bool))
-    },
-    match lastDelivery {
+    state.tracks.keys() == Tracks,
+    Tracks.forall(t => {
+      val track = state.tracks.get(t)
+      and { track.requestId.in(RequestIds), track.alias.in(TrackAliases), track.bound.in(Bool) }
+    }),
+    state.nextRequestId.in(0.to(5)),
+    state.aliasOwner.keys() == Aliases,
+    Aliases.forall(a => state.aliasOwner.get(a).in(Owners)),
+    match state.lastDelivery {
       | NoDelivery => true
       | NewDelivery (details) => details.origin.in(Tracks) and details.recipient.in(Owners)
       | BoundDelivery (details) => details.track.in(Tracks)
     },
-    inFlight.subseteq(Tracks),
-    inFlight.forall(t => aliasOf.get(t) != NoAlias),
-    match duplicate {
+    state.inFlight.subseteq(Tracks),
+    state.inFlight.forall(t => state.tracks.get(t).alias != NoAlias),
+    match state.duplicate {
       | NoCollision => true
       | DuplicateAlias (details) => details.alias.in(Aliases) and details.owner.in(Tracks)
     }
   }
 
-  val UniqueRequestIds = Tracks.forall(first =>
-    Tracks.forall(second =>
-      and {
-        first != second and registeredRequestId.get(first) != NoRequest,
-        registeredRequestId.get(second) != NoRequest
-      } implies registeredRequestId.get(first) != registeredRequestId.get(second)
-    )
-  )
+  val UniqueRequestIds = Tracks.filter(t => state.tracks.get(t).requestId != NoRequest)
+    .sets::isInjective(t => state.tracks.get(t).requestId)
 
   val RequestIdParity = Tracks.forall(t =>
-    match registeredRequestId.get(t) {
+    match state.tracks.get(t).requestId {
       | NoRequest => true
       | RequestId (id) => id % 2 == StartRequestId
     }
   )
 
-  val NoCrossTrackRouting = match lastDelivery {
+  val NoCrossTrackRouting = match state.lastDelivery {
     | NewDelivery (details) => details.recipient.in(Set(NoOwner, OwnedBy(details.origin)))
     | _ => true
   }
 
-  val AliasCollisionCloses = match duplicate {
+  val AliasCollisionCloses = match state.duplicate {
     | NoCollision => true
-    | DuplicateAlias (details) => closeReason == DuplicateTrackAlias and aliasOwner.get(details.alias) == OwnedBy(details.owner)
+    | DuplicateAlias (details) => state.closeReason == DuplicateTrackAlias and state.aliasOwner.get(details.alias) == OwnedBy(details.owner)
   }
 
-  val ActiveAliasResolves = Tracks.forall(t => phase.get(t) == Active implies OwnerFor(aliasOf.get(t)) == OwnedBy(t))
+  val ActiveAliasResolves = Tracks.forall(t => {
+    val track = state.tracks.get(t)
+    track.phase == Active implies OwnerFor(track.alias) == OwnedBy(t)
+  })
 
-  val NoCallbackAfterStop = match lastDelivery {
+  val NoCallbackAfterStop = match state.lastDelivery {
     | BoundDelivery (details) => not(details.phase.in(Set(Cancelled, Closed)))
     | _ => true
   }

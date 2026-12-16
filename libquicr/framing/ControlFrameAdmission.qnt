@@ -23,11 +23,13 @@ module ControlFrameAdmission {
       actual: actual, buffered: 0, parametersValid: parametersValid }
   }
 
+  def ClearFrame(closure) = { ...state, closure: closure, active: false, buffered: 0 }
+
   action ReceiveByte = {
     val over = state.buffered == Limit and LimitBuffer
     all {
       state.active, state.buffered < state.actual,
-      state' = { ...state, closure: if (over) PolicyAbort else Open, active: not(over), buffered: if (over) 0 else state.buffered + 1 }
+      state' = if (over) ClearFrame(PolicyAbort) else { ...state, closure: Open, buffered: state.buffered + 1 }
     }
   }
 
@@ -48,7 +50,7 @@ module ControlFrameAdmission {
     val closure = if (accept) Open else if (EarlyRequest) RequestReset else ProtocolClose
     all {
       state.active, state.buffered == state.actual,
-      state' = { ...state, active: false, buffered: 0, closure: closure,
+      state' = { ...ClearFrame(closure),
         ready: state.ready or (accept and state.kind == "setup"),
         expectedReply: state.expectedReply and state.kind != "reply",
         badDispatch: state.badDispatch or (accept and not(CanDispatch)) }
@@ -57,7 +59,7 @@ module ControlFrameAdmission {
 
   action AbortPartial = all {
     state.active and state.buffered < state.actual,
-    state' = { ...state, closure: PolicyAbort, buffered: 0, active: false }
+    state' = ClearFrame(PolicyAbort)
   }
 
   action OpenRequest = all {

@@ -1,4 +1,6 @@
 module BrowserSession {
+  import RequestIds as ids from "../../common/RequestIds"
+
   const DetachWorkerHandlers: bool
   const IsolateTransportEvents: bool
   const RemoveCancelledAlias: bool
@@ -21,7 +23,7 @@ module BrowserSession {
     generation: 0,
     handlers: 1,
     request: "none",
-    nextRequestId: 0,
+    nextRequestId: ids::ClientStart,
     aliasBound: false,
     deliveries: 0,
     faults: Set(),
@@ -39,7 +41,7 @@ module BrowserSession {
     state' = {
       ...state,
       request: "pending",
-      nextRequestId: state.nextRequestId + 2,
+      nextRequestId: ids::advance(state.nextRequestId, 1),
       aliasBound: false,
     },
   }
@@ -95,7 +97,7 @@ module BrowserSession {
       phase: "setup",
       generation: 1,
       handlers: state.handlers + 1,
-      nextRequestId: 0,
+      nextRequestId: ids::ClientStart,
     },
   }
 

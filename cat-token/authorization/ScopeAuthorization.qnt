@@ -1,4 +1,6 @@
 module ScopeAuthorization {
+  import Lists as lists from "../../common/Lists"
+
   type MoqtAction = Publish | Subscribe | ClientSetup | Fetch
   type NamespaceMatch = Element (str) | Absent
   type TrackMatch = AnyTrack | ExactTrack (List[int]) | PrefixTrack (List[int])
@@ -41,8 +43,7 @@ module ScopeAuthorization {
       | ExactTrack (pattern) => request.track == pattern
       | PrefixTrack (pattern) =>
       if (pattern.length() == 0) allowEmptyPrefix
-      else if (pattern.length() > request.track.length()) false
-      else request.track.slice(0, pattern.length()) == pattern
+      else lists::hasPrefix(request.track, pattern)
     }
 
   def scopeAllows(request: Request): bool =

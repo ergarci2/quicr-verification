@@ -4,77 +4,65 @@ module JoiningFetch {
 
   const SendJoiningError: bool
 
-  var parentOpen: bool
-  var acceptedWithParent: bool
-  var joinPhase: JoinPhase
-  var fetchRegistered: bool
+  var state: {
+    parentOpen: bool,
+    acceptedWithParent: bool,
+    joinPhase: JoinPhase,
+    fetchRegistered: bool,
+    fetchOk: bool,
+    successSentWhileOpen: bool,
+  }
 
-  var fetchOk: bool
-  var successSentWhileOpen: bool
-
-  val stateVars = (parentOpen, joinPhase, fetchRegistered, acceptedWithParent, fetchOk, successSentWhileOpen)
-
-  action init = all {
-    parentOpen' = false,
-    joinPhase' = Idle,
-    fetchRegistered' = false,
-    acceptedWithParent' = false,
-    fetchOk' = false,
-    successSentWhileOpen' = false
+  action init = state' = {
+    parentOpen: false,
+    joinPhase: Idle,
+    fetchRegistered: false,
+    acceptedWithParent: false,
+    fetchOk: false,
+    successSentWhileOpen: false,
   }
 
   action OpenSubscription = all {
-    not(parentOpen) and joinPhase == Idle,
-    parentOpen' = true,
-    joinPhase' = joinPhase,
-    fetchRegistered' = fetchRegistered,
-    acceptedWithParent' = acceptedWithParent,
-    fetchOk' = fetchOk,
-    successSentWhileOpen' = successSentWhileOpen
+    not(state.parentOpen) and state.joinPhase == Idle,
+    state' = { ...state, parentOpen: true },
   }
 
   // An open parent represents an established, forward-enabled subscription.
   // The joining FETCH parser looks up a SUBSCRIBE on this connection before
   // registering the FETCH on its own request stream.
   action ReceiveJoiningFetch = all {
-    joinPhase == Idle,
-    joinPhase' = if (parentOpen) Pending else Rejected(if (SendJoiningError) InvalidJoiningRequestId else DoesNotExist),
-    fetchRegistered' = parentOpen,
-    acceptedWithParent' = parentOpen,
-    parentOpen' = parentOpen,
-    fetchOk' = fetchOk,
-    successSentWhileOpen' = successSentWhileOpen
+    state.joinPhase == Idle,
+    state' = {
+      ...state,
+      joinPhase: if (state.parentOpen) Pending else Rejected(if (SendJoiningError) InvalidJoiningRequestId else DoesNotExist),
+      fetchRegistered: state.parentOpen,
+      acceptedWithParent: state.parentOpen,
+    },
   }
 
   action CloseSubscription = all {
-    parentOpen,
-    parentOpen' = false,
-    joinPhase' = joinPhase,
-    fetchRegistered' = fetchRegistered,
-    acceptedWithParent' = acceptedWithParent,
-    fetchOk' = fetchOk,
-    successSentWhileOpen' = successSentWhileOpen
+    state.parentOpen,
+    state' = { ...state, parentOpen: false },
   }
 
   // Resolution checks the FETCH's own request and stream.
   action ResolveJoiningFetch = all {
-    joinPhase == Pending and fetchRegistered,
-    joinPhase' = Resolved,
-    fetchOk' = true,
-    successSentWhileOpen' = fetchRegistered,
-    parentOpen' = parentOpen,
-    fetchRegistered' = fetchRegistered,
-    acceptedWithParent' = acceptedWithParent
+    state.joinPhase == Pending and state.fetchRegistered,
+    state' = {
+      ...state,
+      joinPhase: Resolved,
+      fetchOk: true,
+      successSentWhileOpen: state.fetchRegistered,
+    },
   }
 
   action CloseFetchStream = all {
-    joinPhase.in(Set(Pending, Resolved)) and fetchRegistered,
-    joinPhase' = Closed,
-    fetchRegistered' = false,
-    parentOpen' = parentOpen,
-    acceptedWithParent' = acceptedWithParent,
-    fetchOk' = fetchOk,
-    successSentWhileOpen' = successSentWhileOpen
+    state.joinPhase.in(Set(Pending, Resolved)) and state.fetchRegistered,
+    state' = {
+      ...state,
+      joinPhase: Closed,
+      fetchRegistered: false,
+    },
   }
 
   action step = any {
@@ -85,23 +73,23 @@ module JoiningFetch {
     CloseFetchStream
   }
 
-  temporal FairSpecFairness = ResolveJoiningFetch.weakFair(stateVars)
+  temporal FairSpecFairness = ResolveJoiningFetch.weakFair(state)
 
   val TypeOK = and {
-    parentOpen.in(Bool),
-    fetchRegistered.in(Bool),
-    acceptedWithParent.in(Bool),
-    fetchOk.in(Bool),
-    successSentWhileOpen.in(Bool)
+    state.parentOpen.in(Bool),
+    state.fetchRegistered.in(Bool),
+    state.acceptedWithParent.in(Bool),
+    state.fetchOk.in(Bool),
+    state.successSentWhileOpen.in(Bool)
   }
 
-  val JoinRequiresParentAtAcceptance = joinPhase.in(Set(Pending, Resolved, Closed)) implies acceptedWithParent
+  val JoinRequiresParentAtAcceptance = state.joinPhase.in(Set(Pending, Resolved, Closed)) implies state.acceptedWithParent
 
-  val InvalidReferenceUsesJoiningError = joinPhase != Rejected(DoesNotExist)
+  val InvalidReferenceUsesJoiningError = state.joinPhase != Rejected(DoesNotExist)
 
-  val ResolvedRequiresFetchOk = joinPhase == Resolved implies fetchOk
+  val ResolvedRequiresFetchOk = state.joinPhase == Resolved implies state.fetchOk
 
-  val SuccessRequiresLiveFetch = fetchOk implies successSentWhileOpen
+  val SuccessRequiresLiveFetch = state.fetchOk implies state.successSentWhileOpen
 
-  temporal AcceptedJoinEventuallyEnds = always(joinPhase == Pending and not(parentOpen) implies eventually(joinPhase.in(Set(Resolved, Closed))))
+  temporal AcceptedJoinEventuallyEnds = always(state.joinPhase == Pending and not(state.parentOpen) implies eventually(state.joinPhase.in(Set(Resolved, Closed))))
 }

@@ -1,4 +1,6 @@
 module ReplayAdmission {
+  import SetFunctions as sets from "../../common/SetFunctions"
+
   const UsageMode: str
   const ProofScope: str
   const SharedUsage: bool
@@ -107,8 +109,8 @@ module ReplayAdmission {
   val OnlyBoundConnectionAdmitted = Admitted.map(id => Connections.get(id)).size() <= 1
   val OneFleetUse = Admitted.size() <= 1
   val OneUsePerRelay = Relays.forall(relay => Admitted.filter(id => Relay(id) == relay).size() <= 1)
-  val OneFleetUsePerProof = ProofAccepted.map(Proof).size() == ProofAccepted.size()
-  val OneRelayUsePerProof = ProofAccepted.map(id => (Relay(id), Proof(id))).size() == ProofAccepted.size()
+  val OneFleetUsePerProof = sets::isInjective(ProofAccepted, Proof)
+  val OneRelayUsePerProof = sets::isInjective(ProofAccepted, id => (Relay(id), Proof(id)))
   val FailClosed = Admitted.forall(id => state.attempts.get(id).issue == "none")
   val RevocationVisibleFleetWide =
     Requests.exists(id => state.attempts.get(id).phase == "usage-revoked")

@@ -4,7 +4,7 @@ module WebTransportWireShutdown {
   const RejectAfterEnd: bool
 
   pure val Streams = Set(1, 2)
-  pure val Aborts = Set((1, "send"), (1, "receive"), (2, "send"), (2, "receive"))
+  pure val Aborts = tuples(Streams, Set("send", "receive"))
 
   var state: {
     termination: str, dataReset: bool, newWork: Set[str],
@@ -32,14 +32,16 @@ module WebTransportWireShutdown {
       wrongCode: state.wrongCode or AbortCode != "WT_SESSION_GONE" }
   }
 
+  val InFlightAborts = state.sentAborts.exclude(state.receivedAborts)
+
   action LoseAbort(abort) = all {
-    not(state.quicClosed), abort.in(state.sentAborts.exclude(state.receivedAborts.union(state.lostAborts))),
+    not(state.quicClosed), abort.in(InFlightAborts.exclude(state.lostAborts)),
     state' = { ...state, sentAborts: state.sentAborts.exclude(Set(abort)),
       lostAborts: state.lostAborts.union(Set(abort)) }
   }
 
   action AcknowledgeAbort(abort) = all {
-    not(state.quicClosed), abort.in(state.sentAborts.exclude(state.receivedAborts)),
+    not(state.quicClosed), abort.in(InFlightAborts),
     state' = { ...state, receivedAborts: state.receivedAborts.union(Set(abort)) }
   }
 

@@ -16,13 +16,16 @@ module StreamActivationCredit {
 
   // One mark fits. The source evicts the old mark. The proposal keeps it and
   // records the new stream for the pending-work scan.
-  action Enqueue(s) = all {
-    s.in(Streams.exclude(state.submitted)),
-    state' = {
-      ...state,
-      submitted: state.submitted.union(Set(s)),
-      marked: if (RecoverOverflow and state.marked != Set()) state.marked else Set(s),
-      recovery: if (RecoverOverflow and state.marked != Set()) state.recovery.union(Set(s)) else state.recovery
+  action Enqueue(s) = {
+    val keepMark = RecoverOverflow and state.marked != Set()
+    all {
+      s.in(Streams.exclude(state.submitted)),
+      state' = {
+        ...state,
+        submitted: state.submitted.union(Set(s)),
+        marked: if (keepMark) state.marked else Set(s),
+        recovery: if (keepMark) state.recovery.union(Set(s)) else state.recovery
+      }
     }
   }
 

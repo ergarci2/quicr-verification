@@ -21,149 +21,110 @@ module MigrationDelivery {
   }
   assume ValidAssumptions = Assumptions
 
-  var oldOpen: bool
-  var oldSent: Set[int]
-  var phase: MigrationPhase
-  var newOpen: bool
-  var newSent: Set[int]
+  type State = {
+    oldOpen: bool,
+    oldSent: Set[int],
+    phase: MigrationPhase,
+    newOpen: bool,
+    newSent: Set[int],
+    callbackCount: int -> int,
+    start: int,
+    latest: ResumeCursor,
+  }
 
-  var callbackCount: int -> int
-  var start: int
-  var latest: ResumeCursor
+  var state: State
 
-  action init = all {
-    phase' = OldPath,
-    oldOpen' = true,
-    newOpen' = false,
-    oldSent' = Set(),
-    newSent' = Set(),
-    callbackCount' = Objects.mapBy(i => 0),
-    latest' = NoCursor,
-    start' = 1
+  action init = state' = {
+    phase: OldPath,
+    oldOpen: true,
+    newOpen: false,
+    oldSent: Set(),
+    newSent: Set(),
+    callbackCount: Objects.mapBy(i => 0),
+    latest: NoCursor,
+    start: 1,
   }
 
   // RecvSubgroupObject calls ObjectReceived, then records the location.
   // DgramDataRecv calls ObjectReceived without updating that cursor.
+  def withDelivery(delivery: State, i: int): State = {
+    ...delivery,
+    callbackCount: delivery.callbackCount.set(i, delivery.callbackCount.get(i) + 1),
+    latest: if (Mode == StreamMode) AtLocation(i) else delivery.latest,
+  }
+
   action OldDeliverFirst = all {
-    phase == OldPath,
-    oldOpen,
-    oldSent == Set(),
-    oldSent' = Set(FirstOld),
-    callbackCount' = callbackCount.set(FirstOld, callbackCount.get(FirstOld) + 1),
-    latest' = (if (Mode == StreamMode) AtLocation(FirstOld) else latest),
-    phase' = phase,
-    oldOpen' = oldOpen,
-    newOpen' = newOpen,
-    newSent' = newSent,
-    start' = start
+    state.phase == OldPath,
+    state.oldOpen,
+    state.oldSent == Set(),
+    state' = withDelivery({ ...state, oldSent: Set(FirstOld) }, FirstOld),
   }
 
   // StartMigrationRequests snapshots the cursor when it builds the request.
   // InclusiveResume=TRUE models the current source. FALSE is a control that
   // requests the next location after the last stream callback.
   action StartMigration = all {
-    phase == OldPath,
-    oldSent != Set(),
-    phase' = Requested,
-    start' = if (Mode == StreamMode) match latest {
-      | NoCursor => 1
-      | AtLocation (id) => if (InclusiveResume) id else id + 1
-    } else 1,
-    oldOpen' = oldOpen,
-    newOpen' = newOpen,
-    oldSent' = oldSent,
-    newSent' = newSent,
-    callbackCount' = callbackCount,
-    latest' = latest
+    state.phase == OldPath,
+    state.oldSent != Set(),
+    state' = {
+      ...state,
+      phase: Requested,
+      start: if (Mode == StreamMode) match state.latest {
+        | NoCursor => 1
+        | AtLocation (id) => if (InclusiveResume) id else id + 1
+      } else 1,
+    },
   }
 
   // The replacement request succeeds and its data path becomes available.
   action AcceptReplacement = all {
-    phase == Requested,
-    phase' = ReplacementActive,
-    newOpen' = true,
-    oldOpen' = oldOpen,
-    oldSent' = oldSent,
-    newSent' = newSent,
-    callbackCount' = callbackCount,
-    latest' = latest,
-    start' = start
+    state.phase == Requested,
+    state' = {
+      ...state,
+      phase: ReplacementActive,
+      newOpen: true,
+    },
   }
 
   // Old subgroup streams may have been bound to the handler before cutover.
   action OldDeliverLate(i) = all {
     AllowLateOld,
-    phase.in(Set(Requested, ReplacementActive)),
-    oldOpen,
-    i.in(Objects.exclude(oldSent)),
-    oldSent' = oldSent.union(Set(i)),
-    callbackCount' = callbackCount.set(i, callbackCount.get(i) + 1),
-    latest' = (if (Mode == StreamMode) AtLocation(i) else latest),
-    phase' = phase,
-    oldOpen' = oldOpen,
-    newOpen' = newOpen,
-    newSent' = newSent,
-    start' = start
+    state.phase.in(Set(Requested, ReplacementActive)),
+    state.oldOpen,
+    i.in(Objects.exclude(state.oldSent)),
+    state' = withDelivery({ ...state, oldSent: state.oldSent.union(Set(i)) }, i),
   }
 
   // A publisher can replay any published location that passes the filter.
   // Each connection sends each location at most once in this model.
   action NewDeliver(i) = all {
-    phase == ReplacementActive,
-    newOpen,
-    i.in(Objects.exclude(newSent)),
-    i >= start,
-    newSent' = newSent.union(Set(i)),
-    callbackCount' = callbackCount.set(i, callbackCount.get(i) + 1),
-    latest' = (if (Mode == StreamMode) AtLocation(i) else latest),
-    phase' = phase,
-    oldOpen' = oldOpen,
-    newOpen' = newOpen,
-    oldSent' = oldSent,
-    start' = start
+    state.phase == ReplacementActive,
+    state.newOpen,
+    i.in(Objects.exclude(state.newSent)),
+    i >= state.start,
+    state' = withDelivery({ ...state, newSent: state.newSent.union(Set(i)) }, i),
   }
 
   action CloseOld = all {
-    phase.in(Set(Requested, ReplacementActive)),
-    oldOpen,
-    oldOpen' = false,
-    phase' = phase,
-    newOpen' = newOpen,
-    oldSent' = oldSent,
-    newSent' = newSent,
-    callbackCount' = callbackCount,
-    latest' = latest,
-    start' = start
+    state.phase.in(Set(Requested, ReplacementActive)),
+    state.oldOpen,
+    state' = { ...state, oldOpen: false },
   }
 
   // The replacement source finishes after offering every published location
   // allowed by its filter. This is an explicit environment assumption.
   action CloseNew = all {
-    phase == ReplacementActive,
-    newOpen,
-    Objects.forall(i => i >= start implies i.in(newSent)),
-    newOpen' = false,
-    phase' = phase,
-    oldOpen' = oldOpen,
-    oldSent' = oldSent,
-    newSent' = newSent,
-    callbackCount' = callbackCount,
-    latest' = latest,
-    start' = start
+    state.phase == ReplacementActive,
+    state.newOpen,
+    Objects.forall(i => i >= state.start implies i.in(state.newSent)),
+    state' = { ...state, newOpen: false },
   }
 
   action Finish = all {
-    phase == ReplacementActive,
-    not(oldOpen),
-    not(newOpen),
-    phase' = Complete,
-    oldOpen' = oldOpen,
-    newOpen' = newOpen,
-    oldSent' = oldSent,
-    newSent' = newSent,
-    callbackCount' = callbackCount,
-    latest' = latest,
-    start' = start
+    state.phase == ReplacementActive,
+    not(state.oldOpen),
+    not(state.newOpen),
+    state' = { ...state, phase: Complete },
   }
 
   action step = any {
@@ -184,32 +145,32 @@ module MigrationDelivery {
   }
 
   val TypeOK = and {
-    oldOpen.in(Bool),
-    newOpen.in(Bool),
-    oldSent.subseteq(Objects),
-    newSent.subseteq(Objects),
+    state.oldOpen.in(Bool),
+    state.newOpen.in(Bool),
+    state.oldSent.subseteq(Objects),
+    state.newSent.subseteq(Objects),
     and {
-      callbackCount.keys() == Objects,
-      Objects.forall(i => callbackCount.get(i).in(0.to(2)))
+      state.callbackCount.keys() == Objects,
+      Objects.forall(i => state.callbackCount.get(i).in(0.to(2)))
     },
-    match latest {
+    match state.latest {
       | NoCursor => true
       | AtLocation (id) => id.in(Objects)
     },
-    start.in(1.to(3))
+    state.start.in(1.to(3))
   }
 
-  val CountMatches = Objects.forall(i => callbackCount.get(i) == (if (i.in(oldSent)) 1 else 0) + (if (i.in(newSent)) 1 else 0))
+  val CountMatches = Objects.forall(i => state.callbackCount.get(i) == (if (i.in(state.oldSent)) 1 else 0) + (if (i.in(state.newSent)) 1 else 0))
 
-  val NewRespectsFilter = newSent.forall(i => i >= start)
+  val NewRespectsFilter = state.newSent.forall(i => i >= state.start)
 
-  val DatagramCursorEmpty = Mode == DatagramMode implies latest == NoCursor
+  val DatagramCursorEmpty = Mode == DatagramMode implies state.latest == NoCursor
 
   // Candidate callback policies. Source profiles below deliberately check
   // these even though the API's replay contract needs to be defined.
-  val NoDuplicateCallback = Objects.forall(i => callbackCount.get(i) <= 1)
+  val NoDuplicateCallback = Objects.forall(i => state.callbackCount.get(i) <= 1)
 
-  val NoDuplicateBeyondStart = phase.in(Set(Requested, ReplacementActive, Complete)) implies Objects.forall(i => i > start implies callbackCount.get(i) <= 1)
+  val NoDuplicateBeyondStart = state.phase.in(Set(Requested, ReplacementActive, Complete)) implies Objects.forall(i => i > state.start implies state.callbackCount.get(i) <= 1)
 
-  val NoGapWhenComplete = phase == Complete implies Objects.forall(i => callbackCount.get(i) > 0)
+  val NoGapWhenComplete = state.phase == Complete implies Objects.forall(i => state.callbackCount.get(i) > 0)
 }
