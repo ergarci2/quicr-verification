@@ -24,5 +24,21 @@
   {"name": "fetch-delivery-descending", "module": "FetchDelivery.qnt", "config": "FetchDeliveryDescending.cfg", "expect": "pass"},
   {"name": "fetch-delivery-range-control", "module": "FetchDelivery.qnt", "config": "FetchDeliveryRangeControl.cfg", "expect": "violation", "invariant": "FetchStaysInRange"},
   {"name": "fetch-delivery-early-callback-control", "module": "FetchDelivery.qnt", "config": "FetchDeliveryEarlyCallbackControl.cfg", "expect": "violation", "invariant": "NoCallbackBeforeFetchOk"},
-  {"name": "fetch-delivery-cancel-leak-control", "module": "FetchDelivery.qnt", "config": "FetchDeliveryCancelLeakControl.cfg", "expect": "violation", "invariant": "CancelReleasesFetch"}
+  {"name": "fetch-delivery-cancel-leak-control", "module": "FetchDelivery.qnt", "config": "FetchDeliveryCancelLeakControl.cfg", "expect": "violation", "invariant": "CancelReleasesFetch"},
+  {"name": "fetch-delivery-reversed-objects-control", "module": "FetchDelivery.qnt", "config": "FetchDeliveryReversedObjectsControl.cfg", "expect": "violation", "invariant": "DeliveryOrder"},
+  {"name": "fetch-wire-draft18", "module": "FetchWire.qnt", "config": "FetchWireDraft18.cfg", "expect": "pass"},
+  {"name": "fetch-wire-local-cancel-source", "module": "FetchWire.qnt", "config": "FetchWireLocalCancelSource.cfg", "expect": "violation", "invariant": "CancelSendsRequestStop"},
+  {"name": "fetch-wire-unknown-type-source", "module": "FetchWire.qnt", "config": "FetchWireUnknownTypeSource.cfg", "expect": "violation", "invariant": "UnknownFetchTypeCloses"},
+  {"name": "fetch-wire-data-reset-control", "module": "FetchWire.qnt", "config": "FetchWireDataResetControl.cfg", "expect": "violation", "invariant": "StopResetsFetchStreams"},
+  {"name": "fetch-response-draft18", "module": "FetchResponse.qnt", "config": "FetchResponseDraft18.cfg", "expect": "pass"},
+  {"name": "fetch-response-unencoded-end-probe", "module": "FetchResponse.qnt", "config": "FetchResponseUnencodedEndProbe.cfg", "expect": "violation", "invariant": "SuccessfulEndIsExclusive"},
+  {"name": "fetch-response-malformed-end-probe", "module": "FetchResponse.qnt", "config": "FetchResponseMalformedEndProbe.cfg", "expect": "violation", "invariant": "WrongEndClosesSession"},
+  {"name": "fetch-response-empty-stream-probe", "module": "FetchResponse.qnt", "config": "FetchResponseEmptyStreamProbe.cfg", "expect": "violation", "invariant": "EmptyRangeFinHasHeader"},
+  {"name": "fetch-response-early-data-witness", "module": "FetchResponse.qnt", "config": "FetchResponseEarlyDataWitness.cfg", "expect": "violation", "invariant": "NoDataBeforeRequestError"},
+  {"name": "joining-fetch-admission-draft18", "module": "JoiningFetchAdmission.qnt", "config": "JoiningFetchAdmissionDraft18.cfg", "expect": "pass"},
+  {"name": "joining-fetch-evaluate-pending-control", "module": "JoiningFetchAdmission.qnt", "config": "JoiningFetchEvaluatePendingControl.cfg", "expect": "violation", "invariant": "WaitsForParent"},
+  {"name": "joining-fetch-skip-update-control", "module": "JoiningFetchAdmission.qnt", "config": "JoiningFetchSkipUpdateControl.cfg", "expect": "violation", "invariant": "AppliesUpdateBeforeJoining"},
+  {"name": "joining-fetch-invalid-range-control", "module": "JoiningFetchAdmission.qnt", "config": "JoiningFetchInvalidRangeControl.cfg", "expect": "violation", "invariant": "RejectsPausedOrEmptyTrack"},
+  {"name": "joining-fetch-live-edge-control", "module": "JoiningFetchAdmission.qnt", "config": "JoiningFetchLiveEdgeControl.cfg", "expect": "violation", "invariant": "UsesSavedJoiningLocation"},
+  {"name": "joining-fetch-cancel-on-pause-control", "module": "JoiningFetchAdmission.qnt", "config": "JoiningFetchCancelOnPauseControl.cfg", "expect": "violation", "invariant": "NoAcceptedJoinCancelledByPause"}
 ]

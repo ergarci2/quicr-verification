@@ -1,3 +1,5 @@
 [
-  {"module": "SetupDeliveryTest.qnt", "name": "earlyPeerSetupReachesReadyTest"}
+  {"module": "SetupDeliveryTest.qnt", "name": "earlyPeerSetupReachesReadyTest"},
+  {"module": "ProtocolNegotiationTest.qnt", "name": "strictNegotiationGatesSetupTest"},
+  {"module": "ProtocolNegotiationTest.qnt", "name": "optionalNegotiationStillRejectsUnofferedProtocolTest"}
 ]

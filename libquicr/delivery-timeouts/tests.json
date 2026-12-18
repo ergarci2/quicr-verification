@@ -1,0 +1,7 @@
+[
+  {"module": "DeliveryTimeoutTest.qnt", "name": "firstByteAgesBeforeEnqueueTest"},
+  {"module": "DeliveryTimeoutTest.qnt", "name": "smallerSubgroupLimitExpiresDatagramTest"},
+  {"module": "DeliveryTimeoutTest.qnt", "name": "subgroupTimerWaitsForCommitmentTest"},
+  {"module": "DeliveryTimeoutTest.qnt", "name": "timelyCommitPreventsResetTest"},
+  {"module": "DeliveryTimeoutTest.qnt", "name": "zeroDeadlinesPermitLateHandoffTest"}
+]

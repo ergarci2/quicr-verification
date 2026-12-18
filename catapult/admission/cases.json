@@ -10,5 +10,11 @@
   {"name": "proof-per-relay", "module": "ReplayAdmission.qnt", "config": "LocalProof.cfg", "expect": "pass"},
   {"name": "proof-per-relay-fleet-boundary", "module": "ReplayAdmission.qnt", "config": "LocalProofFleetProbe.cfg", "expect": "violation", "invariant": "OneFleetUsePerProof"},
   {"name": "usage-and-fleet-proof", "module": "ReplayAdmission.qnt", "config": "LayeredFleetProof.cfg", "expect": "pass"},
-  {"name": "usage-and-per-relay-proof", "module": "ReplayAdmission.qnt", "config": "LayeredLocalProof.cfg", "expect": "pass"}
+  {"name": "usage-and-per-relay-proof", "module": "ReplayAdmission.qnt", "config": "LayeredLocalProof.cfg", "expect": "pass"},
+  {"name": "replay-lifetime", "module": "ReplayLifetime.qnt", "config": "ReplayLifetime.cfg", "expect": "pass"},
+  {"name": "missing-replay-claims-control", "module": "ReplayLifetime.qnt", "config": "MissingReplayClaimsControl.cfg", "expect": "violation", "invariant": "ModeOneRequiresCtiAndExpiry"},
+  {"name": "binding-eviction-on-close-control", "module": "ReplayLifetime.qnt", "config": "BindingEvictionOnCloseControl.cfg", "expect": "violation", "invariant": "BindingRetainedWhileAdmissible"},
+  {"name": "expiry-leeway-eviction-control", "module": "ReplayLifetime.qnt", "config": "ExpiryLeewayEvictionControl.cfg", "expect": "violation", "invariant": "BindingRetainedWhileAdmissible"},
+  {"name": "early-proof-eviction-control", "module": "ReplayLifetime.qnt", "config": "EarlyProofEvictionControl.cfg", "expect": "violation", "invariant": "FreshProofAcceptedOnce"},
+  {"name": "stale-proof-acceptance-control", "module": "ReplayLifetime.qnt", "config": "StaleProofAcceptanceControl.cfg", "expect": "violation", "invariant": "FreshProofAcceptedOnce"}
 ]

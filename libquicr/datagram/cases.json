@@ -6,5 +6,10 @@
   {"name":"drop-oversize","module":"DatagramDelivery.qnt","config":"DropOversize.cfg","expect":"violation","invariant":"NoSilentLoss"},
   {"name":"stream-expiry-source","module":"StreamQueueExpiry.qnt","config":"StreamExpirySource.cfg","expect":"pass"},
   {"name":"live-tail-discard","module":"StreamQueueExpiry.qnt","config":"LiveTailDiscard.cfg","expect":"violation","invariant":"NoLiveTailDiscard"},
-  {"name":"skip-queued-expiry","module":"StreamQueueExpiry.qnt","config":"SkipQueuedExpiry.cfg","expect":"violation","invariant":"NoExpiredStart"}
+  {"name":"skip-queued-expiry","module":"StreamQueueExpiry.qnt","config":"SkipQueuedExpiry.cfg","expect":"violation","invariant":"NoExpiredStart"},
+  {"name": "datagram-receive-draft18", "module": "DatagramReceive.qnt", "config": "DatagramReceiveDraft18.cfg", "expect": "pass"},
+  {"name": "datagram-receive-first-byte-probe", "module": "DatagramReceive.qnt", "config": "DatagramReceiveFirstByteProbe.cfg", "expect": "violation", "invariant": "ValidTypeEncodingsDeliver"},
+  {"name": "datagram-receive-reserved-type-probe", "module": "DatagramReceive.qnt", "config": "DatagramReceiveReservedTypeProbe.cfg", "expect": "violation", "invariant": "ReservedTypeClosesSession"},
+  {"name": "datagram-receive-empty-properties-control", "module": "DatagramReceive.qnt", "config": "DatagramReceiveEmptyPropertiesControl.cfg", "expect": "violation", "invariant": "EmptyPropertiesClosesSession"},
+  {"name": "datagram-receive-status-properties-control", "module": "DatagramReceive.qnt", "config": "DatagramReceiveStatusPropertiesControl.cfg", "expect": "violation", "invariant": "InvalidStatusPropertiesCloseSession"}
 ]

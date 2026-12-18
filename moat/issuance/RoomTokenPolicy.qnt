@@ -1,5 +1,6 @@
 module RoomTokenPolicy {
   const IgnoreScopeAccess: bool
+  const IssuerBehavior: str
 
   type Identity = Anonymous | GuestSession | SignedIn
   type Visibility = Public | Authenticated | Private
@@ -7,6 +8,10 @@ module RoomTokenPolicy {
   type Role = DefaultRole | PublishOnly | SubscribeOnly | PubSub
   type RoomScopes = Legacy | Mixed | SubscribeOnlyScope
   type Profile = C4m01 | C4m02
+  type ProfileSelection = ProfileDefault | ProfileRequested (Profile)
+  type RelaySelection = DefaultRelay | Relay01 | Relay02 | UnknownRelay
+  type Relay = { profile: Profile, audience: str }
+  type RelayLookup = RelayMissing | RelaySelected (Relay)
 
   type Request = {
     identity: Identity,
@@ -15,19 +20,43 @@ module RoomTokenPolicy {
     role: Role,
     roomScopes: RoomScopes,
     lifetime: int,
-    profile: Profile,
-    compatibleRelay: bool,
-    reval: bool,
+    profile: ProfileSelection,
+    relay: RelaySelection,
+    revalSecs: int,
   }
 
-  type Token = { role: Role, setup: bool, grants: Set[(str, str)], lifetime: int, reval: bool }
+  type Token = {
+    role: Role, setup: bool, grants: Set[(str, str)], lifetime: int,
+    profile: Profile, audience: str, revalSecs: int
+  }
   type Outcome = Pending | Denied | Minted (Token)
 
   var request: Request
   var outcome: Outcome
 
+  // A small configured lifetime stands in for the server's default.
   pure val defaultLifetime = 30
   pure val unspecifiedLifetime = -1
+  pure val unspecifiedReval = -1
+
+  pure val relays = Map(
+    Relay01 -> { profile: C4m01, audience: "relay-01" },
+    Relay02 -> { profile: C4m02, audience: "relay-02" },
+  )
+
+  pure def selectRelay(selection: RelaySelection, profile: ProfileSelection): RelayLookup = {
+    val name = if (selection == DefaultRelay and profile == ProfileRequested(C4m02))
+      Relay02
+    else if (selection == DefaultRelay) Relay01
+    else selection
+    if (not(name.in(relays.keys()))) RelayMissing
+    else {
+      val relay = relays.get(name)
+      if (profile == ProfileDefault or profile == ProfileRequested(relay.profile))
+        RelaySelected(relay)
+      else RelayMissing
+    }
+  }
 
   pure def canEnter(req: Request): bool =
     if (req.identity == Anonymous)
@@ -61,13 +90,13 @@ module RoomTokenPolicy {
   pure def scopeActions(prefixes: Set[str], actions: Set[str]): Set[(str, str)] =
     tuples(prefixes, actions)
 
-  pure def mint(req: Request, role: Role, ignoreScopeAccess: bool): Token = {
+  pure def mint(req: Request, relay: Relay, role: Role, ignoreScopeAccess: bool): Token = {
     val access = scopeAccess(req.roomScopes)
     val publishGrants =
     if (role == SubscribeOnly) Set()
     else scopeActions(if (ignoreScopeAccess) access.publish.union(access.subscribe) else access.publish, publishActions)
     val subscribeActions =
-    if (req.profile == C4m02) baseSubscribeActions.union(extendedSubscribeActions)
+    if (relay.profile == C4m02) baseSubscribeActions.union(extendedSubscribeActions)
     else baseSubscribeActions
     val subscribeGrants =
     if (role == PublishOnly) Set() else scopeActions(access.subscribe, subscribeActions)
@@ -77,19 +106,25 @@ module RoomTokenPolicy {
       grants: publishGrants.union(subscribeGrants),
       lifetime: if (req.lifetime == unspecifiedLifetime or req.lifetime > defaultLifetime)
         defaultLifetime else req.lifetime,
-      reval: req.reval,
+      profile: relay.profile,
+      audience: relay.audience,
+      revalSecs: req.revalSecs,
     }
   }
 
   pure def evaluate(req: Request, ignoreScopeAccess: bool): Outcome = {
     val role = resolveRole(req)
-    if (canEnter(req)
-      and roleAllowed(role, req.membership)
-      and (req.lifetime == unspecifiedLifetime or req.lifetime >= 10)
-      and req.compatibleRelay
-      and (not(req.reval) or req.profile == C4m02))
-      Minted(mint(req, role, ignoreScopeAccess))
-    else Denied
+    match selectRelay(req.relay, req.profile) {
+      | RelayMissing => Denied
+      | RelaySelected (relay) =>
+      // Both drafts define revalidation. The pinned issuer only provides it on its 02 minter.
+      if (canEnter(req)
+        and roleAllowed(role, req.membership)
+        and (req.lifetime == unspecifiedLifetime or req.lifetime >= 10)
+        and (req.revalSecs == unspecifiedReval or relay.profile == C4m02))
+        Minted(mint(req, relay, role, ignoreScopeAccess))
+      else Denied
+    }
   }
 
   action init = {
@@ -98,10 +133,10 @@ module RoomTokenPolicy {
     nondet membership = oneOf(if (identity == Anonymous) Set(Nonmember) else Set(Nonmember, Admin, Publisher, Subscriber))
     nondet role = oneOf(Set(DefaultRole, PublishOnly, SubscribeOnly, PubSub))
     nondet roomScopes = oneOf(Set(Legacy, Mixed, SubscribeOnlyScope))
-    nondet profile = oneOf(Set(C4m01, C4m02))
-    nondet compatibleRelay = oneOf(Bool)
+    nondet profile = oneOf(Set(ProfileDefault, ProfileRequested(C4m01), ProfileRequested(C4m02)))
+    nondet relay = oneOf(Set(DefaultRelay, Relay01, Relay02, UnknownRelay))
     nondet lifetime = oneOf(if (identity == Anonymous) Set(unspecifiedLifetime) else Set(unspecifiedLifetime, 9, 10, 15, 60))
-    nondet reval = oneOf(if (identity == Anonymous) Set(false) else Bool)
+    nondet revalSecs = oneOf(if (identity == Anonymous) Set(unspecifiedReval) else Set(unspecifiedReval, 0, 15))
     all {
       request' = {
         identity: identity,
@@ -111,17 +146,62 @@ module RoomTokenPolicy {
         roomScopes: roomScopes,
         lifetime: lifetime,
         profile: profile,
-        compatibleRelay: compatibleRelay,
-        reval: reval,
+        relay: relay,
+        revalSecs: revalSecs,
       },
       outcome' = Pending,
     }
   }
 
-  action step = all {
-    outcome == Pending,
-    request' = request,
-    outcome' = evaluate(request, IgnoreScopeAccess),
+  action step = {
+    val decision = evaluate(request, IgnoreScopeAccess)
+    all {
+      outcome == Pending,
+      request' = request,
+      outcome' = match decision {
+        | Pending => Pending
+        | Denied => Denied
+        | Minted (token) =>
+        if (IssuerBehavior == "denyPublicGuest" and request.identity == GuestSession and request.visibility == Public)
+          Denied
+        else if (IssuerBehavior == "wrongAudience")
+          Minted({ ...token, audience: "relay-01" })
+        else Minted(token)
+      },
+    }
+  }
+
+  // Check the known two-relay fixture independently of the route's selection logic.
+  pure def expectedProfile(req: Request): Profile =
+    if (req.relay == Relay02 or (req.relay == DefaultRelay and req.profile == ProfileRequested(C4m02)))
+      C4m02
+    else C4m01
+
+  pure def shouldIssue(req: Request): bool = {
+    val profile = expectedProfile(req)
+    and {
+      match req.visibility {
+        | Public => true
+        | Authenticated => req.identity == SignedIn or (req.identity == GuestSession and req.membership != Nonmember)
+        | Private => req.identity != Anonymous and req.membership != Nonmember
+      },
+      match req.membership {
+        | Nonmember => true
+        | Admin => true
+        | Publisher => req.role.in(Set(DefaultRole, PublishOnly, PubSub))
+        | Subscriber => req.role.in(Set(DefaultRole, SubscribeOnly))
+      },
+      req.lifetime != 9,
+      req.relay != UnknownRelay,
+      req.profile != ProfileRequested(if (profile == C4m01) C4m02 else C4m01),
+      profile == C4m02 or req.revalSecs == unspecifiedReval,
+    }
+  }
+
+  val IssuanceMatchesPolicy = match outcome {
+    | Pending => true
+    | Denied => not(shouldIssue(request))
+    | Minted (_) => shouldIssue(request)
   }
 
   pure def whenMinted(result: Outcome, satisfies: (Token) => bool): bool = match result {
@@ -155,14 +235,17 @@ module RoomTokenPolicy {
     .forall(grant => scopeAccess(request.roomScopes).subscribe.contains(grant._1)))
 
   val ProfileAndLifetime = whenMinted(outcome, token => and {
-    request.compatibleRelay,
-    token.reval == request.reval,
-    token.reval implies request.profile == C4m02,
+    token.profile == expectedProfile(request),
+    token.revalSecs == request.revalSecs,
+    token.revalSecs != unspecifiedReval implies token.profile == C4m02,
     token.lifetime >= 10 and token.lifetime <= defaultLifetime,
     request.lifetime.in(Set(10, 15)) implies token.lifetime == request.lifetime,
     request.lifetime.in(Set(unspecifiedLifetime, 60)) implies token.lifetime == defaultLifetime,
     not(request.lifetime == 9),
   })
+
+  val SelectedRelayAudience = whenMinted(outcome, token =>
+    token.audience == (if (expectedProfile(request) == C4m01) "relay-01" else "relay-02"))
 
   // Keep the allowed action names independent of the minting bundles.
   val GrantActionsAreAllowed = whenMinted(outcome, token => {
@@ -187,9 +270,9 @@ module RoomTokenPolicy {
     includesGrants(token.grants, scopeAccess(request.roomScopes).publish, publishActions),
     token.role != PublishOnly implies
     includesGrants(token.grants, scopeAccess(request.roomScopes).subscribe, baseSubscribeActions),
-    request.profile == C4m01 implies
+    token.profile == C4m01 implies
     token.grants.forall(grant => not(extendedSubscribeActions.contains(grant._2))),
-    request.profile == C4m02 and token.role != PublishOnly implies
+    token.profile == C4m02 and token.role != PublishOnly implies
     includesGrants(token.grants, scopeAccess(request.roomScopes).subscribe, extendedSubscribeActions),
   })
 }

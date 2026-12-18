@@ -1,4 +1,7 @@
 [
   {"module": "DeferredFetchReplyTest.qnt", "name": "fetchCompletionWhileCurrentTest"},
-  {"module": "DeferredFetchReplyTest.qnt", "name": "fetchErrorAfterCloseTest"}
+  {"module": "DeferredFetchReplyTest.qnt", "name": "fetchErrorAfterCloseTest"},
+  {"module": "FetchReplyOrderingTest.qnt", "name": "earlyDataFinStillAllowsSuccessfulFetchTest"},
+  {"module": "CachedFetchBoundsTest.qnt", "name": "sparseCacheHonorsConfirmedEndGroupTest"},
+  {"module": "FetchCancellationTest.qnt", "name": "stopsOwnedUpstreamAndDownstreamStreamsTest"}
 ]

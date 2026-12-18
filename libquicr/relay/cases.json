@@ -98,5 +98,20 @@
   },
   {"name": "namespace-fanout-lifecycle-last-publisher", "module": "NamespaceFanoutLifecycle.qnt", "config": "NamespaceFanoutLifecycleLastPublisher.cfg", "expect": "pass"},
   {"name": "namespace-fanout-lifecycle-early-withdrawal-control", "module": "NamespaceFanoutLifecycle.qnt", "config": "NamespaceFanoutLifecycleEarlyWithdrawalControl.cfg", "expect": "violation", "invariant": "LastPublisherWithdrawsNamespace"},
-  {"name": "namespace-fanout-lifecycle-stale-subscriber-control", "module": "NamespaceFanoutLifecycle.qnt", "config": "NamespaceFanoutLifecycleStaleSubscriberControl.cfg", "expect": "violation", "invariant": "OnlyLiveMatchingSubscribersReceive"}
+  {"name": "namespace-fanout-lifecycle-stale-subscriber-control", "module": "NamespaceFanoutLifecycle.qnt", "config": "NamespaceFanoutLifecycleStaleSubscriberControl.cfg", "expect": "violation", "invariant": "OnlyLiveMatchingSubscribersReceive"},
+  {"name": "tracks-credit-blocked-and-fallback", "module": "SubscribeTracksCredit.qnt", "config": "TracksCreditFallback.cfg", "expect": "pass"},
+  {"name": "tracks-credit-missing-blocked-probe", "module": "SubscribeTracksCredit.qnt", "config": "TracksCreditMissingBlockedProbe.cfg", "expect": "violation", "invariant": "ExhaustedCreditReportsBlocked"},
+  {"name": "tracks-credit-late-auto-publish-control", "module": "SubscribeTracksCredit.qnt", "config": "TracksCreditLateAutoPublishControl.cfg", "expect": "violation", "invariant": "NoAutomaticPublishAfterBlocked"},
+  {"name": "namespace-response-ordered-fin-reset", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseOrdered.cfg", "expect": "pass"},
+  {"name": "namespace-response-error-fin", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseError.cfg", "expect": "pass"},
+  {"name": "namespace-response-before-ack-rejected", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseBeforeAckRejected.cfg", "expect": "pass"},
+  {"name": "namespace-response-before-ack-control", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseBeforeAckControl.cfg", "expect": "violation", "invariant": "FirstReplyRequired"},
+  {"name": "namespace-response-early-done-rejected", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseEarlyDoneRejected.cfg", "expect": "pass"},
+  {"name": "namespace-response-early-done-source", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseEarlyDoneSource.cfg", "expect": "violation", "invariant": "DoneRequiresOwnAnnouncement"},
+  {"name": "namespace-response-wrong-stream-rejected", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseWrongStreamRejected.cfg", "expect": "pass"},
+  {"name": "namespace-response-wrong-stream-control", "module": "NamespaceResponse.qnt", "config": "NamespaceResponseWrongStreamControl.cfg", "expect": "violation", "invariant": "OtherStreamCannotSupplyAnnouncement"},
+  {"name": "namespace-admission-namespace-guarded", "module": "NamespaceAdmission.qnt", "config": "NamespaceAdmissionNamespaceGuarded.cfg", "expect": "pass"},
+  {"name": "namespace-admission-tracks-guarded", "module": "NamespaceAdmission.qnt", "config": "NamespaceAdmissionTracksGuarded.cfg", "expect": "pass"},
+  {"name": "namespace-admission-permissive-application-probe", "module": "NamespaceAdmission.qnt", "config": "NamespaceAdmissionPermissiveApplication.cfg", "expect": "violation", "invariant": "SameKindSessionOverlapRejected"},
+  {"name": "namespace-admission-auth-control", "module": "NamespaceAdmission.qnt", "config": "NamespaceAdmissionAuthControl.cfg", "expect": "violation", "invariant": "AuthorizationDenialIsIndependent"}
 ]

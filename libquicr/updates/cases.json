@@ -18,5 +18,17 @@
   {"name":"update-failure-server-unknown","module":"UpdateFailure.qnt","config":"FailureServerUnknown.cfg","expect":"pass"},
   {"name":"new-group-callback-source-failure","module":"NewGroupCallback.qnt","config":"NewGroupCallbackSourceFailure.cfg","expect":"violation","invariant":"NoOkForRejectedNewGroup"},
   {"name":"new-group-callback-source-success","module":"NewGroupCallback.qnt","config":"NewGroupCallbackSourceSuccess.cfg","expect":"pass"},
-  {"name":"new-group-callback-control","module":"NewGroupCallback.qnt","config":"NewGroupCallbackControl.cfg","expect":"pass"}
+  {"name":"new-group-callback-control","module":"NewGroupCallback.qnt","config":"NewGroupCallbackControl.cfg","expect":"pass"},
+  {"name": "subscription-filter-update-draft18", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateDraft18.cfg", "expect": "pass"},
+  {"name": "subscription-filter-update-narrowing-probe", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateNarrowingProbe.cfg", "expect": "violation", "invariant": "NarrowedRangeAppliesToNewSends"},
+  {"name": "subscription-filter-update-widening-probe", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateWideningProbe.cfg", "expect": "violation", "invariant": "WidenedRangeIsInstalled"},
+  {"name": "subscription-filter-update-omitted-control", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateOmittedControl.cfg", "expect": "violation", "invariant": "OmittedFilterRemains"},
+  {"name": "subscription-filter-update-largest-probe", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateLargestProbe.cfg", "expect": "violation", "invariant": "UpdateReportsLargest"},
+  {"name": "subscription-filter-update-old-subgroup-witness", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateOldSubgroupWitness.cfg", "expect": "violation", "invariant": "NoOldSubgroupOutsideNewRange"},
+  {"name": "subscription-filter-update-old-datagram-witness", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateOldDatagramWitness.cfg", "expect": "violation", "invariant": "NoOldDatagramOutsideNewRange"},
+  {"name": "subscription-filter-update-newly-widened-witness", "module": "SubscriptionFilterUpdate.qnt", "config": "SubscriptionFilterUpdateNewlyWidenedWitness.cfg", "expect": "violation", "invariant": "NoNewLocationAfterWidening"},
+  {"name": "request-update-termination-draft18", "module": "RequestUpdateTermination.qnt", "config": "RequestUpdateTerminationDraft18.cfg", "expect": "pass"},
+  {"name": "request-update-termination-fetch-control", "module": "RequestUpdateTermination.qnt", "config": "RequestUpdateTerminationFetchControl.cfg", "expect": "violation", "invariant": "FailedFetchResetsDataStream"},
+  {"name": "request-update-termination-publish-namespace-control", "module": "RequestUpdateTermination.qnt", "config": "RequestUpdateTerminationPublishNamespaceControl.cfg", "expect": "violation", "invariant": "FailedPublishNamespaceClosesRequest"},
+  {"name": "request-update-termination-subscribe-namespace-control", "module": "RequestUpdateTermination.qnt", "config": "RequestUpdateTerminationSubscribeNamespaceControl.cfg", "expect": "violation", "invariant": "FailedSubscribeNamespaceClosesRequest"}
 ]

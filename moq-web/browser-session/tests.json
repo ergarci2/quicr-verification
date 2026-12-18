@@ -1,4 +1,7 @@
 [
   {"module": "BrowserSessionTest.qnt", "name": "cancelStopsDatagramDeliveryTest"},
-  {"module": "BrowserSessionTest.qnt", "name": "migrationRequiresResubscribeTest"}
+  {"module": "BrowserSessionTest.qnt", "name": "migrationRequiresResubscribeTest"},
+  {"module": "SubscriptionStreamsTest.qnt", "name": "earlyDatagramsWaitForAliasTest"},
+  {"module": "SubscriptionStreamsTest.qnt", "name": "requestErrorAndCancelPreserveOtherDeliveryTest"},
+  {"module": "SubscriptionStreamsTest.qnt", "name": "conflictingTrackAliasClosesSessionTest"}
 ]

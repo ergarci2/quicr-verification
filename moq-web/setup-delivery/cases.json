@@ -1,4 +1,7 @@
 [
   {"name": "buffered-setup-reference", "module": "SetupDelivery.qnt", "config": "BufferedSetup.cfg", "expect": "pass"},
-  {"name": "early-server-setup-loss", "module": "SetupDelivery.qnt", "config": "EarlySetupLost.cfg", "expect": "violation", "invariant": "ReceivedSetupDoesNotTimeOut"}
+  {"name": "early-server-setup-loss", "module": "SetupDelivery.qnt", "config": "EarlySetupLost.cfg", "expect": "violation", "invariant": "ReceivedSetupDoesNotTimeOut"},
+  {"name": "browser-strict-protocol-negotiation", "module": "ProtocolNegotiation.qnt", "config": "StrictProtocolNegotiation.cfg", "expect": "pass"},
+  {"name": "browser-optional-protocol-compatibility", "module": "ProtocolNegotiation.qnt", "config": "OptionalProtocolNegotiation.cfg", "expect": "pass"},
+  {"name": "browser-unchecked-protocol-selection-probe", "module": "ProtocolNegotiation.qnt", "config": "UncheckedProtocolSelection.cfg", "expect": "violation", "invariant": "SetupRequiresSelectedProtocol"}
 ]

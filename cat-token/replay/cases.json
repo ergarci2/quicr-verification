@@ -4,5 +4,15 @@
   {"name": "duplicate-prohibited-cti-control", "module": "ReplayCommit.qnt", "config": "DuplicateProhibitedCtiControl.cfg", "expect": "violation", "invariant": "ProhibitedCtiAcceptedOnce"},
   {"name": "unreported-cti-reuse-control", "module": "ReplayCommit.qnt", "config": "UnreportedCtiReuseControl.cfg", "expect": "violation", "invariant": "DuplicateCtiAcceptanceReportsReuse"},
   {"name": "duplicate-dpop-jti-control", "module": "ReplayCommit.qnt", "config": "DuplicateDpopJtiControl.cfg", "expect": "violation", "invariant": "AcceptedProofsAreUnique"},
-  {"name": "rollback-dpop-jti-control", "module": "ReplayCommit.qnt", "config": "RollbackDpopJtiControl.cfg", "expect": "violation", "invariant": "CommittedProofSurvivesCtiFailure"}
+  {"name": "rollback-dpop-jti-control", "module": "ReplayCommit.qnt", "config": "RollbackDpopJtiControl.cfg", "expect": "violation", "invariant": "CommittedProofSurvivesCtiFailure"},
+  {"name": "bound-proof-profile01", "module": "BoundProofAdmission.qnt", "config": "BoundProofProfile01.cfg", "expect": "pass"},
+  {"name": "bound-proof-profile02", "module": "BoundProofAdmission.qnt", "config": "BoundProofProfile02.cfg", "expect": "pass"},
+  {"name": "missing-proof-control", "module": "BoundProofAdmission.qnt", "config": "MissingProofControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"},
+  {"name": "wrong-key-binding-control", "module": "BoundProofAdmission.qnt", "config": "WrongKeyBindingControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"},
+  {"name": "wrong-token-binding-control", "module": "BoundProofAdmission.qnt", "config": "WrongTokenBindingControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"},
+  {"name": "wrong-request-binding-control", "module": "BoundProofAdmission.qnt", "config": "WrongRequestBindingControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"},
+  {"name": "wrong-proof-freshness-control", "module": "BoundProofAdmission.qnt", "config": "WrongProofFreshnessControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"},
+  {"name": "wrong-profile-proof-encoding-control", "module": "BoundProofAdmission.qnt", "config": "WrongProfileProofEncodingControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"},
+  {"name": "wrong-audience-control", "module": "BoundProofAdmission.qnt", "config": "WrongAudienceControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"},
+  {"name": "wrong-issuer-key-control", "module": "BoundProofAdmission.qnt", "config": "WrongIssuerKeyControl.cfg", "expect": "violation", "invariant": "InvalidAdmissionLeavesReplayUnchanged"}
 ]

@@ -1,4 +1,6 @@
 module RelayFailover {
+  import SubscribeSequence as seq from "./SubscribeSequence"
+
   const ReselectPath: bool
   const CheckSequence: bool
   const MatchScope: bool
@@ -7,8 +9,7 @@ module RelayFailover {
   type Scope = SubscribedScope | OtherScope
   type DataKind = Datagram | NewSubgroup
 
-  pure val SequenceModulus = 65536
-  pure val AdvertisedSequence = SequenceModulus - 1
+  pure val AdvertisedSequence = seq::Modulus - 1
   pure val WithdrawnSequence = 0
   pure val Paths = Set(Direct, Via)
 
@@ -53,13 +54,8 @@ module RelayFailover {
     ChangePaths(state.available.union(Set(path)))
   }
 
-  pure def SequenceIsNewer(received, stored) = {
-    val distance = (received - stored + SequenceModulus) % SequenceModulus
-    distance > 0 and distance < SequenceModulus / 2
-  }
-
   action ReceiveWithdrawal = all {
-    state.subscribed and SequenceIsNewer(WithdrawnSequence, state.sequence),
+    state.subscribed and seq::Newer(WithdrawnSequence, state.sequence),
     state' = { ...state, subscribed: false, egress: NoPath, sequence: WithdrawnSequence,
       withdrawn: true, receivedWithdrawal: true }
   }
@@ -67,7 +63,7 @@ module RelayFailover {
   action ReplaySubscribe = {
     // A route-loss purge keeps the advertisement resumable while its sequence is retained.
     val resume = AdvertisedSequence == state.sequence and not(state.withdrawn) and not(state.subscribed)
-    val accept = not(CheckSequence) or SequenceIsNewer(AdvertisedSequence, state.sequence) or resume
+    val accept = not(CheckSequence) or seq::Newer(AdvertisedSequence, state.sequence) or resume
     all {
       state.available != Set(),
       state' = (if (accept) {

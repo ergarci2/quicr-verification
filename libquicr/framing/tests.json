@@ -1,3 +1,4 @@
 [
-  {"module": "ControlFrameAdmissionTest.qnt", "name": "setupThenSubscribeDispatchesTest"}
+  {"module": "ControlFrameAdmissionTest.qnt", "name": "setupThenSubscribeDispatchesTest"},
+  {"module": "ControlStreamTerminationTest.qnt", "name": "isolatedDataResetKeepsRequestsLiveTest"}
 ]

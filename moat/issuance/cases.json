@@ -11,5 +11,39 @@
     "config": "RoomTokenScopeControl.cfg",
     "expect": "violation",
     "invariant": "PublishWithinRoomScope"
+  },
+  {
+    "name": "RoomTokenDenyGuestControl",
+    "module": "RoomTokenPolicy.qnt",
+    "config": "RoomTokenDenyGuestControl.cfg",
+    "expect": "violation",
+    "invariant": "IssuanceMatchesPolicy"
+  },
+  {
+    "name": "RoomTokenWrongAudienceControl",
+    "module": "RoomTokenPolicy.qnt",
+    "config": "RoomTokenWrongAudienceControl.cfg",
+    "expect": "violation",
+    "invariant": "SelectedRelayAudience"
+  },
+  {
+    "name": "PrivateRoomMembershipGuard",
+    "module": "PrivateRoomMembership.qnt",
+    "config": "PrivateRoomMembershipGuard.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "PrivateRoomMembershipSource",
+    "module": "PrivateRoomMembership.qnt",
+    "config": "PrivateRoomMembershipSource.cfg",
+    "expect": "violation",
+    "invariant": "MembershipWritesAuthorized"
+  },
+  {
+    "name": "PrivateRoomMintSource",
+    "module": "PrivateRoomMembership.qnt",
+    "config": "PrivateRoomMintSource.cfg",
+    "expect": "violation",
+    "invariant": "PrivateMintHasAuthorizedMembership"
   }
 ]

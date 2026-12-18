@@ -1,4 +1,16 @@
 [
   {"name": "deferred-fetch-reply", "module": "DeferredFetchReply.qnt", "config": "DeferredFetchReply.cfg", "expect": "pass"},
-  {"name": "unguarded-deferred-fetch-reply-control", "module": "DeferredFetchReply.qnt", "config": "DeferredFetchReplyUnguardedControl.cfg", "expect": "violation", "invariant": "NoStaleFetchReplyDispatch"}
+  {"name": "unguarded-deferred-fetch-reply-control", "module": "DeferredFetchReply.qnt", "config": "DeferredFetchReplyUnguardedControl.cfg", "expect": "violation", "invariant": "NoStaleFetchReplyDispatch"},
+  {"name": "fetch-reply-before-end-location-source", "module": "FetchReplyOrdering.qnt", "config": "FetchReplyOrderingSource.cfg", "expect": "violation", "invariant": "RelayWaitsForFetchReply"},
+  {"name": "fetch-reply-after-end-location-reference", "module": "FetchReplyOrdering.qnt", "config": "FetchReplyOrderingReference.cfg", "expect": "pass"},
+  {"name": "cached-fetch-sparse-range-source", "module": "CachedFetchBounds.qnt", "config": "CachedFetchBoundsRangeSource.cfg", "expect": "violation", "invariant": "CachedObjectsStayInRange"},
+  {"name": "cached-fetch-end-location-source", "module": "CachedFetchBounds.qnt", "config": "CachedFetchBoundsEndSource.cfg", "expect": "violation", "invariant": "EndLocationMatchesCoveredRange"},
+  {"name": "cached-fetch-unknown-gap-source", "module": "CachedFetchBounds.qnt", "config": "CachedFetchBoundsGapSource.cfg", "expect": "violation", "invariant": "CacheGapIsKnownBeforeCompletion"},
+  {"name": "cached-fetch-range-reference", "module": "CachedFetchBounds.qnt", "config": "CachedFetchBoundsReference.cfg", "expect": "pass"},
+  {"name": "laps-fetch-cancel-cache-worker-source", "module": "FetchCancellation.qnt", "config": "LapsFetchCancellationCacheSource.cfg", "expect": "violation", "invariant": "CancelStopsCacheWorker"},
+  {"name": "laps-fetch-forward-after-cancel-source", "module": "FetchCancellation.qnt", "config": "LapsFetchCancellationForwardSource.cfg", "expect": "violation", "invariant": "NoNewObjectsAfterCancellation"},
+  {"name": "laps-fetch-cancel-reset-source", "module": "FetchCancellation.qnt", "config": "LapsFetchCancellationResetSource.cfg", "expect": "violation", "invariant": "CancellationResetsBothStreams"},
+  {"name": "laps-fetch-cancel-upstream-source", "module": "FetchCancellation.qnt", "config": "LapsFetchCancellationUpstreamSource.cfg", "expect": "violation", "invariant": "CancelStopsOwnedUpstream"},
+  {"name": "laps-fetch-cancel-cache-reference", "module": "FetchCancellation.qnt", "config": "LapsFetchCancellationCacheReference.cfg", "expect": "pass"},
+  {"name": "laps-fetch-cancel-upstream-reference", "module": "FetchCancellation.qnt", "config": "LapsFetchCancellationUpstreamReference.cfg", "expect": "pass"}
 ]

@@ -14,5 +14,11 @@
   {"name": "request-dispatch-invalid-id-source", "module": "RequestDispatch.qnt", "config": "RequestDispatchPinned.cfg", "expect": "violation", "invariant": "InvalidPeerIdRejected"},
   {"name": "request-dispatch-invalid-id-control", "module": "RequestDispatch.qnt", "config": "RequestDispatchInvalidIdControl.cfg", "expect": "violation", "invariant": "InvalidPeerIdRejected"},
   {"name": "request-dispatch-wrong-connection-control", "module": "RequestDispatch.qnt", "config": "RequestDispatchWrongConnectionControl.cfg", "expect": "violation", "invariant": "LateReplyMatchesConnection"},
-  {"name": "request-dispatch-track-status-half-close-control", "module": "RequestDispatch.qnt", "config": "RequestDispatchTrackStatusHalfCloseControl.cfg", "expect": "violation", "invariant": "TrackStatusFinKeepsResponse"}
+  {"name": "request-dispatch-track-status-half-close-control", "module": "RequestDispatch.qnt", "config": "RequestDispatchTrackStatusHalfCloseControl.cfg", "expect": "violation", "invariant": "TrackStatusFinKeepsResponse"},
+  {"name": "request-id-wrong-parity-native", "module": "RequestIdAdmission.qnt", "config": "RequestIdWrongParityNative.cfg", "expect": "violation", "invariant": "WrongParityCloses"},
+  {"name": "request-id-live-duplicate-native", "module": "RequestIdAdmission.qnt", "config": "RequestIdLiveDuplicateNative.cfg", "expect": "violation", "invariant": "LiveDuplicateClosesWithInvalidRequestId"},
+  {"name": "request-id-retired-duplicate-native", "module": "RequestIdAdmission.qnt", "config": "RequestIdRetiredDuplicateNative.cfg", "expect": "violation", "invariant": "RetiredDuplicateCloses"},
+  {"name": "request-id-update-reuse-source-probe", "module": "RequestIdAdmission.qnt", "config": "RequestIdUpdateReuseSourceProbe.cfg", "expect": "violation", "invariant": "UpdateIdCannotBeReused"},
+  {"name": "request-id-update-parity-source-probe", "module": "RequestIdAdmission.qnt", "config": "RequestIdUpdateParitySourceProbe.cfg", "expect": "violation", "invariant": "WrongParityUpdateCloses"},
+  {"name": "request-id-guarded-client-and-server", "module": "RequestIdAdmission.qnt", "config": "RequestIdAdmissionGuarded.cfg", "expect": "pass"}
 ]

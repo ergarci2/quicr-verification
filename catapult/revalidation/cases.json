@@ -1,0 +1,8 @@
+[
+  {"name": "stream-revalidation", "module": "StreamRevalidation.qnt", "config": "StreamRevalidation.cfg", "expect": "pass"},
+  {"name": "accept-unsupported-interval-control", "module": "StreamRevalidation.qnt", "config": "AcceptUnsupportedIntervalControl.cfg", "expect": "violation", "invariant": "UnsupportedIntervalRejected"},
+  {"name": "revalidate-absent-claim-control", "module": "StreamRevalidation.qnt", "config": "RevalidateAbsentClaimControl.cfg", "expect": "violation", "invariant": "NoRevalidationWithoutPositiveClaim"},
+  {"name": "miss-revalidation-deadline-control", "module": "StreamRevalidation.qnt", "config": "MissRevalidationDeadlineControl.cfg", "expect": "violation", "invariant": "RevalidatesByDeadline"},
+  {"name": "continue-after-revalidation-failure-control", "module": "StreamRevalidation.qnt", "config": "ContinueAfterRevalidationFailureControl.cfg", "expect": "violation", "invariant": "FailedRevalidationEndsStream"},
+  {"name": "revalidation-recommit-control", "module": "StreamRevalidation.qnt", "config": "RevalidationRecommitControl.cfg", "expect": "violation", "invariant": "RevalidationDoesNotReadmit"}
+]

@@ -11,5 +11,8 @@
   {"name": "mixed-packet-scheduling-credit-control", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingCreditControl.cfg", "expect": "violation", "invariant": "CreditRespected"},
   {"name": "mixed-packet-scheduling-zero-offer-control", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingZeroOfferControl.cfg", "expect": "violation", "invariant": "PendingSurvivesZeroOffer"},
   {"name": "mixed-packet-scheduling-control-priority-probe", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingControlPriorityProbe.cfg", "expect": "violation", "invariant": "ControlWinsWhenEligible"},
-  {"name": "mixed-packet-scheduling-stale-priority-control", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingStalePriorityControl.cfg", "expect": "violation", "invariant": "RaisedPriorityIsRespected"}
+  {"name": "mixed-packet-scheduling-stale-priority-control", "module": "MixedPacketScheduling.qnt", "config": "MixedPacketSchedulingStalePriorityControl.cfg", "expect": "violation", "invariant": "RaisedPriorityIsRespected"},
+  {"name": "alias-control-credit-guarded", "module": "ControlStreamCredit.qnt", "config": "ControlStreamCreditGuarded.cfg", "expect": "pass"},
+  {"name": "alias-control-credit-unreserved-control", "module": "ControlStreamCredit.qnt", "config": "ControlStreamCreditNoReservation.cfg", "expect": "violation", "invariant": "NoAliasCreditDeadlock"},
+  {"name": "alias-control-credit-no-preference-control", "module": "ControlStreamCredit.qnt", "config": "ControlStreamCreditNoPreference.cfg", "expect": "violation", "invariant": "ControlWinsWhenBothEligible"}
 ]

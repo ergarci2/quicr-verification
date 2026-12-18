@@ -2,5 +2,10 @@
   {"name": "local-peering-interest", "module": "PeeringInterest.qnt", "config": "PeeringInterest.cfg", "expect": "pass"},
   {"name": "duplicate-peering-subscribe-control", "module": "PeeringInterest.qnt", "config": "PeeringInterestDuplicateControl.cfg", "expect": "violation", "invariant": "AtMostOneFabricSubscribePerInterest"},
   {"name": "premature-peering-unsubscribe-control", "module": "PeeringInterest.qnt", "config": "PeeringInterestEarlyControl.cfg", "expect": "violation", "invariant": "RetainInterestWhileLocalsRemain"},
-  {"name": "remote-demand-retains-local-interest-control", "module": "PeeringInterest.qnt", "config": "PeeringInterestRemoteControl.cfg", "expect": "violation", "invariant": "WithdrawInterestAfterLastLocal"}
+  {"name": "remote-demand-retains-local-interest-control", "module": "PeeringInterest.qnt", "config": "PeeringInterestRemoteControl.cfg", "expect": "violation", "invariant": "WithdrawInterestAfterLastLocal"},
+  {"name": "upstream-subscribe-premature-success-source", "module": "UpstreamSubscribe.qnt", "config": "UpstreamSubscribeSource.cfg", "expect": "violation", "invariant": "SuccessRequiresEstablishedUpstream"},
+  {"name": "upstream-subscribe-established-reference", "module": "UpstreamSubscribe.qnt", "config": "UpstreamSubscribeReference.cfg", "expect": "pass"},
+  {"name": "laps-namespace-prefix-overlap-source", "module": "NamespaceAdmission.qnt", "config": "LapsNamespaceAdmissionOverlapSource.cfg", "expect": "violation", "invariant": "RejectOverlappingRequest"},
+  {"name": "laps-namespace-publisher-direction-source", "module": "NamespaceAdmission.qnt", "config": "LapsNamespaceAdmissionDirectionSource.cfg", "expect": "violation", "invariant": "PublisherPrefixIsDirectional"},
+  {"name": "laps-namespace-admission-reference", "module": "NamespaceAdmission.qnt", "config": "LapsNamespaceAdmissionReference.cfg", "expect": "pass"}
 ]

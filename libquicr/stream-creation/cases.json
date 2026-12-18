@@ -9,5 +9,8 @@
   {"name": "transport-shutdown-drain", "module": "TransportShutdown.qnt", "config": "TransportShutdownDrain.cfg", "expect": "pass"},
   {"name": "transport-shutdown-stale-create-control", "module": "TransportShutdown.qnt", "config": "TransportShutdownStaleCreateControl.cfg", "expect": "violation", "invariant": "NoCreateAfterShutdownClose"},
   {"name": "transport-shutdown-timeout-control", "module": "TransportShutdown.qnt", "config": "TransportShutdownTimeoutControl.cfg", "expect": "violation", "invariant": "NoOrphanedCreateAfterTimeout"},
-  {"name": "transport-shutdown-early-stop-control", "module": "TransportShutdown.qnt", "config": "TransportShutdownEarlyStopControl.cfg", "expect": "violation", "invariant": "ContextOutlivesWork"}
+  {"name": "transport-shutdown-early-stop-control", "module": "TransportShutdown.qnt", "config": "TransportShutdownEarlyStopControl.cfg", "expect": "violation", "invariant": "ContextOutlivesWork"},
+  {"name": "notifier-shutdown-goaway-replay", "module": "NotifierShutdown.qnt", "config": "NotifierShutdownBeforeFix.cfg", "expect": "violation", "invariant": "NoWakeAfterNetworkStop"},
+  {"name": "notifier-shutdown-joined-first", "module": "NotifierShutdown.qnt", "config": "NotifierShutdownFixed.cfg", "expect": "pass"},
+  {"name": "notifier-shutdown-unguarded-reconnect-control", "module": "NotifierShutdown.qnt", "config": "NotifierShutdownUnguarded.cfg", "expect": "violation", "invariant": "NoReconnectDuringShutdown"}
 ]

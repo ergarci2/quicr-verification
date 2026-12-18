@@ -1,3 +1,6 @@
 [
-  {"module": "PeeringInterestTest.qnt", "name": "localInterestCanRestartWithRemoteDemandTest"}
+  {"module": "PeeringInterestTest.qnt", "name": "localInterestCanRestartWithRemoteDemandTest"},
+  {"module": "UpstreamSubscribeTest.qnt", "name": "acceptsAfterUpstreamEstablishedTest"},
+  {"module": "NamespaceAdmissionTest.qnt", "name": "acceptsOverlappingPrefixOnAnotherSessionTest"},
+  {"module": "NamespaceAdmissionTest.qnt", "name": "acceptsOverlappingPrefixForDifferentRequestKindTest"}
 ]

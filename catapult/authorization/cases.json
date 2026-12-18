@@ -1,0 +1,11 @@
+[
+  {"name": "draft02-scope-admission", "module": "ScopeAdmission02.qnt", "config": "Draft02ScopeAdmission.cfg", "expect": "pass"},
+  {"name": "strict02-scope-admission", "module": "ScopeAdmission02.qnt", "config": "Strict02ScopeAdmission.cfg", "expect": "pass"},
+  {"name": "unknown-scope-key-control", "module": "ScopeAdmission02.qnt", "config": "UnknownScopeKeyControl.cfg", "expect": "violation", "invariant": "ScopeAdmissionMatchesPolicy"},
+  {"name": "spliced-scope-control", "module": "ScopeAdmission02.qnt", "config": "SplicedScopeControl.cfg", "expect": "violation", "invariant": "ScopeAdmissionMatchesPolicy"},
+  {"name": "moat-validator-profiles", "module": "MoatValidatorContract.qnt", "config": "MoatValidatorProfiles.cfg", "expect": "pass"},
+  {"name": "moat-rust01-plaintext-subject", "module": "MoatValidatorContract.qnt", "config": "MoatRust01PlaintextSubject.cfg", "expect": "violation", "invariant": "MintedAuthorityIsPreserved"},
+  {"name": "moat-wrong-audience-control", "module": "MoatValidatorContract.qnt", "config": "MoatWrongAudienceControl.cfg", "expect": "violation", "invariant": "MintedAuthorityIsPreserved"},
+  {"name": "moat-wrong-profile-control", "module": "MoatValidatorContract.qnt", "config": "MoatWrongProfileControl.cfg", "expect": "violation", "invariant": "MintedAuthorityIsPreserved"},
+  {"name": "moat-excess-grant-control", "module": "MoatValidatorContract.qnt", "config": "MoatExcessGrantControl.cfg", "expect": "violation", "invariant": "MintedAuthorityIsPreserved"}
+]

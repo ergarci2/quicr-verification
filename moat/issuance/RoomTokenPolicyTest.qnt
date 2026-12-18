@@ -15,9 +15,9 @@ module RoomTokenPolicyTest {
     role: issuer::DefaultRole,
     roomScopes: issuer::Legacy,
     lifetime: issuer::unspecifiedLifetime,
-    profile: issuer::C4m01,
-    compatibleRelay: true,
-    reval: false,
+    profile: issuer::ProfileDefault,
+    relay: issuer::DefaultRelay,
+    revalSecs: issuer::unspecifiedReval,
   }
 
   run anonymousPublicRoomMintsPubSubTest =
@@ -32,7 +32,9 @@ module RoomTokenPolicyTest {
         ("room", "FETCH"),
       ),
       lifetime: 30,
-      reval: false,
+      profile: issuer::C4m01,
+      audience: "relay-01",
+      revalSecs: -1,
     }))
 
   pure val publisherRequest: issuer::Request = {
@@ -42,9 +44,9 @@ module RoomTokenPolicyTest {
     role: issuer::PubSub,
     roomScopes: issuer::Mixed,
     lifetime: 60,
-    profile: issuer::C4m02,
-    compatibleRelay: true,
-    reval: true,
+    profile: issuer::ProfileRequested(issuer::C4m02),
+    relay: issuer::DefaultRelay,
+    revalSecs: 15,
   }
 
   run publisherCanRequestBothRolesTest =
@@ -55,17 +57,28 @@ module RoomTokenPolicyTest {
       token.grants.contains(("slides", "SUBSCRIBE_TRACKS")),
       not(token.grants.contains(("slides", "PUBLISH"))),
       token.lifetime == 30,
-      token.reval,
+      token.profile == issuer::C4m02,
+      token.audience == "relay-02",
+      token.revalSecs == 15,
     }))
 
   pure val setupOnlyRequest: issuer::Request = {
     ...publisherRequest,
     role: issuer::PublishOnly,
     roomScopes: issuer::SubscribeOnlyScope,
-    profile: issuer::C4m01,
-    reval: false,
+    profile: issuer::ProfileDefault,
+    relay: issuer::Relay01,
+    revalSecs: issuer::unspecifiedReval,
   }
 
   run disjointRoleAndScopeMintSetupOnlyTest =
     assert(mintsMatching(setupOnlyRequest, token => token.setup and token.grants == Set()))
+
+  run explicitRelayProfileMismatchIsRejectedTest = assert(issuer::evaluate({
+    ...publisherRequest, relay: issuer::Relay01
+  }, false) == issuer::Denied)
+
+  run zeroRevalidationIntervalRemainsExplicitTest = assert(mintsMatching({
+    ...publisherRequest, relay: issuer::Relay02, revalSecs: 0
+  }, token => token.profile == issuer::C4m02 and token.audience == "relay-02" and token.revalSecs == 0))
 }

@@ -3,11 +3,24 @@ module FetchDelivery {
   const CheckRange: bool
   const WaitForOk: bool
   const ReleaseOnCancel: bool
+  const ReverseObjects: bool
 
-  pure val Available = Set(0, 1, 2, 3)
-  pure val Requested = Set(1, 2)
-  pure def First(id, remaining) =
-    remaining.forall(other => if (Descending) id >= other else id <= other)
+  // Each group has three objects. The requested range crosses a group boundary.
+  pure val Available = 0.to(5)
+  pure val Requested = 1.to(4)
+  pure def Group(id) = id / 3
+  pure def Object(id) = id % 3
+
+  pure def First(id, remaining) = remaining.forall(other =>
+    if (Group(id) == Group(other))
+      if (ReverseObjects) Object(id) >= Object(other) else Object(id) <= Object(other)
+    else
+      if (Descending) Group(id) > Group(other) else Group(id) < Group(other)
+  )
+
+  pure def OutOfOrder(previous, current) =
+    if (Group(previous) == Group(current)) Object(previous) >= Object(current)
+    else if (Descending) Group(previous) < Group(current) else Group(previous) > Group(current)
 
   var state: {
     phase: str, requestLive: bool, dataLive: bool, sent: Set[int], arrived: Set[int],
@@ -44,7 +57,7 @@ module FetchDelivery {
     id.in(state.arrived.exclude(state.delivered)), First(id, state.arrived.exclude(state.delivered)),
     state' = { ...state, last: id, delivered: state.delivered.union(Set(id)),
       premature: state.premature or state.phase != "ok",
-      orderBad: state.orderBad or (state.last != -1 and not(First(state.last, Set(id)))) }
+      orderBad: state.orderBad or (state.last != -1 and OutOfOrder(state.last, id)) }
   }
 
   val ReleasedOwnership = { ...state, requestLive: false, dataLive: false }
@@ -75,6 +88,7 @@ module FetchDelivery {
   }
 
   val FetchStaysInRange = state.sent.subseteq(Requested)
+  // This callback policy is separate from the wire rule, which permits early data.
   val NoCallbackBeforeFetchOk = not(state.premature)
   val DeliveryOrder = not(state.orderBad)
   val CancelReleasesFetch = state.phase.in(Set("cancelled", "reset")) implies

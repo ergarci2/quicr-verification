@@ -2,5 +2,14 @@
   {"name": "relay-failover-source", "module": "RelayFailover.qnt", "config": "RelayFailover.cfg", "expect": "pass"},
   {"name": "relay-stale-selected-path-control", "module": "RelayFailover.qnt", "config": "RelayStalePathControl.cfg", "expect": "violation", "invariant": "SelectedPathUsed"},
   {"name": "relay-revive-withdrawn-subscribe-control", "module": "RelayFailover.qnt", "config": "RelayStaleSubscribeControl.cfg", "expect": "violation", "invariant": "WithdrawalSurvivesReplay"},
-  {"name": "relay-omit-track-scope-control", "module": "RelayFailover.qnt", "config": "RelayScopeControl.cfg", "expect": "violation", "invariant": "ScopeIsolation"}
+  {"name": "relay-omit-track-scope-control", "module": "RelayFailover.qnt", "config": "RelayScopeControl.cfg", "expect": "violation", "invariant": "ScopeIsolation"},
+  {"name": "subscribe-restart-reference", "module": "SubscriptionRetention.qnt", "config": "SubscriptionRestartReference.cfg", "expect": "pass"},
+  {"name": "subscribe-restart-control", "module": "SubscriptionRetention.qnt", "config": "SubscriptionRestartControl.cfg", "expect": "violation", "invariant": "RestartContinuesSavedCounter"},
+  {"name": "subscribe-retained-epoch-reference", "module": "SubscriptionRetention.qnt", "config": "SubscriptionRetainedEpochReference.cfg", "expect": "pass"},
+  {"name": "subscribe-retained-epoch-control", "module": "SubscriptionRetention.qnt", "config": "SubscriptionRetainedEpochControl.cfg", "expect": "violation", "invariant": "RetainedEpochRejectsNewEpoch"},
+  {"name": "subscribe-half-range-reference", "module": "SubscriptionRetention.qnt", "config": "SubscriptionHalfRangeReference.cfg", "expect": "pass"},
+  {"name": "subscribe-half-range-control", "module": "SubscriptionRetention.qnt", "config": "SubscriptionHalfRangeControl.cfg", "expect": "violation", "invariant": "HalfRangeIsNotNewer"},
+  {"name": "subscribe-expired-epoch-reference", "module": "SubscriptionRetention.qnt", "config": "SubscriptionExpiredEpochReference.cfg", "expect": "pass"},
+  {"name": "subscribe-route-tie-reference", "module": "SubscriptionRetention.qnt", "config": "SubscriptionTieReference.cfg", "expect": "pass"},
+  {"name": "subscribe-route-tie-control", "module": "SubscriptionRetention.qnt", "config": "SubscriptionTieControl.cfg", "expect": "violation", "invariant": "EqualRouteKeepsCurrentSession"}
 ]

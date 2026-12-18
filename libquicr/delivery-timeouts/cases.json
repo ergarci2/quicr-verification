@@ -1,0 +1,9 @@
+[
+  {"name": "stream-negotiated-deadlines", "module": "DeliveryTimeout.qnt", "config": "StreamDeadlines.cfg", "expect": "pass"},
+  {"name": "datagram-negotiated-deadlines", "module": "DeliveryTimeout.qnt", "config": "DatagramDeadlines.cfg", "expect": "pass"},
+  {"name": "stream-object-timeout-source-review", "module": "DeliveryTimeout.qnt", "config": "StreamObjectTimeoutSource.cfg", "expect": "violation", "invariant": "ExpiredStreamObjectResets"},
+  {"name": "datagram-timeout-source-review", "module": "DeliveryTimeout.qnt", "config": "DatagramTimeoutSource.cfg", "expect": "violation", "invariant": "ExpiredDatagramDrops"},
+  {"name": "subgroup-timeout-source-review", "module": "DeliveryTimeout.qnt", "config": "SubgroupTimeoutSource.cfg", "expect": "violation", "invariant": "HandedOffSubgroupTimesOut"},
+  {"name": "delivery-timeout-enqueue-clock-control", "module": "DeliveryTimeout.qnt", "config": "EnqueueClockControl.cfg", "expect": "violation", "invariant": "ExpiredStreamObjectResets"},
+  {"name": "stream-fragment-deadline-witness", "module": "DeliveryTimeout.qnt", "config": "StreamFragmentDeadlineWitness.cfg", "expect": "violation", "invariant": "NoResetAfterTimelyPrefix"}
+]

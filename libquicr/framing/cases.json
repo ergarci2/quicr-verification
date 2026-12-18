@@ -34,5 +34,8 @@
   {"name": "wrapped-length-guarded", "module": "LengthOverflow.qnt", "config": "WrappedLengthGuarded.cfg", "expect": "pass"},
   {"name": "control-frame-admission-guarded", "module": "ControlFrameAdmission.qnt", "config": "ControlFrameAdmissionGuarded.cfg", "expect": "pass"},
   {"name": "control-frame-admission-dispatch-control", "module": "ControlFrameAdmission.qnt", "config": "ControlFrameAdmissionDispatchControl.cfg", "expect": "violation", "invariant": "NoIllegalDispatch"},
-  {"name": "control-frame-admission-unbounded-receive-control", "module": "ControlFrameAdmission.qnt", "config": "ControlFrameAdmissionUnboundedReceiveControl.cfg", "expect": "violation", "invariant": "BoundedReceiveStorage"}
+  {"name": "control-frame-admission-unbounded-receive-control", "module": "ControlFrameAdmission.qnt", "config": "ControlFrameAdmissionUnboundedReceiveControl.cfg", "expect": "violation", "invariant": "BoundedReceiveStorage"},
+  {"name": "peer-control-fin-source-review", "module": "ControlStreamTermination.qnt", "config": "ControlStreamFinSource.cfg", "expect": "violation", "invariant": "ControlCloseUsesProtocolViolation"},
+  {"name": "peer-control-reset-source-review", "module": "ControlStreamTermination.qnt", "config": "ControlStreamResetSource.cfg", "expect": "violation", "invariant": "ControlCloseUsesProtocolViolation"},
+  {"name": "peer-control-termination-draft18", "module": "ControlStreamTermination.qnt", "config": "ControlStreamTerminationDraft18.cfg", "expect": "pass"}
 ]

@@ -82,5 +82,18 @@
     "config": "ChangedFramingUnguarded.cfg",
     "expect": "violation",
     "invariant": "NoAcceptedFramingChange"
-  }
+  },
+  {"name": "object-identity-draft18", "module": "ObjectIdentity.qnt", "config": "ObjectIdentityDraft18.cfg", "expect": "pass"},
+  {"name": "object-identity-ignore-conflict-control", "module": "ObjectIdentity.qnt", "config": "ObjectIdentityIgnoreConflictControl.cfg", "expect": "violation", "invariant": "ConflictingObjectIsMalformed"},
+  {"name": "object-identity-global-track-control", "module": "ObjectIdentity.qnt", "config": "ObjectIdentityGlobalTrackControl.cfg", "expect": "violation", "invariant": "ScopeIncludesTrackAndLocation"},
+  {"name": "subgroup-continuity-draft18", "module": "SubgroupContinuity.qnt", "config": "SubgroupContinuityDraft18.cfg", "expect": "pass"},
+  {"name": "subgroup-continuity-delta-overflow-probe", "module": "SubgroupContinuity.qnt", "config": "SubgroupContinuityDeltaOverflowProbe.cfg", "expect": "violation", "invariant": "OverflowClosesSession"},
+  {"name": "subgroup-continuity-conflicting-fin-control", "module": "SubgroupContinuity.qnt", "config": "SubgroupContinuityConflictingFinControl.cfg", "expect": "violation", "invariant": "ConflictingFinIsMalformed"},
+  {"name": "subgroup-continuity-reset-as-fin-control", "module": "SubgroupContinuity.qnt", "config": "SubgroupContinuityResetAsFinControl.cfg", "expect": "violation", "invariant": "ResetDoesNotClaimCompleteness"},
+  {"name": "subgroup-continuity-unknown-gap-control", "module": "SubgroupContinuity.qnt", "config": "SubgroupContinuityUnknownGapControl.cfg", "expect": "violation", "invariant": "UnknownGapResetsBeforeForwarding"},
+  {"name": "prior-object-gap-draft18", "module": "PriorObjectGap.qnt", "config": "PriorObjectGapDraft18.cfg", "expect": "pass"},
+  {"name": "prior-object-gap-contradicts-object-control", "module": "PriorObjectGap.qnt", "config": "PriorObjectGapContradictsObjectControl.cfg", "expect": "violation", "invariant": "GapCannotCoverReceivedObject"},
+  {"name": "prior-object-gap-contradicts-gap-control", "module": "PriorObjectGap.qnt", "config": "PriorObjectGapContradictsGapControl.cfg", "expect": "violation", "invariant": "ObjectCannotArriveInsideGap"},
+  {"name": "prior-object-gap-overlong-control", "module": "PriorObjectGap.qnt", "config": "PriorObjectGapOverlongControl.cfg", "expect": "violation", "invariant": "GapCannotExceedObjectId"},
+  {"name": "prior-object-gap-repeated-control", "module": "PriorObjectGap.qnt", "config": "PriorObjectGapRepeatedControl.cfg", "expect": "violation", "invariant": "GapPropertyCannotRepeat"}
 ]

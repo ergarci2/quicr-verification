@@ -18,5 +18,13 @@
   {"name": "web-transport-wire-shutdown-drain-aborts", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownDrainAborts.cfg", "expect": "pass"},
   {"name": "web-transport-wire-shutdown-observed-close-order", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownObservedCloseOrder.cfg", "expect": "violation", "invariant": "WireAbortsBeforeQuicClose"},
   {"name": "web-transport-wire-shutdown-wrong-code-control", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownWrongCodeControl.cfg", "expect": "violation", "invariant": "WireAbortCodeCorrect"},
-  {"name": "web-transport-wire-shutdown-new-work-control", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownNewWorkControl.cfg", "expect": "violation", "invariant": "NoNewWorkAfterEnd"}
+  {"name": "web-transport-wire-shutdown-new-work-control", "module": "WebTransportWireShutdown.qnt", "config": "WebTransportWireShutdownNewWorkControl.cfg", "expect": "violation", "invariant": "NoNewWorkAfterEnd"},
+  {"name": "webtransport-endpoint-teardown-draft16", "module": "WebTransportEndpointShutdown.qnt", "config": "WebTransportEndpointDraft16.cfg", "expect": "pass"},
+  {"name": "webtransport-endpoint-drain-policy", "module": "WebTransportEndpointShutdown.qnt", "config": "WebTransportEndpointDrainPolicy.cfg", "expect": "pass"},
+  {"name": "webtransport-client-close-source-review", "module": "WebTransportEndpointShutdown.qnt", "config": "WebTransportClientCloseSourceReview.cfg", "expect": "violation", "invariant": "SessionGoneAbortsBeforeClose"},
+  {"name": "webtransport-endpoint-early-reply-policy-control", "module": "WebTransportEndpointShutdown.qnt", "config": "WebTransportEarlyReplyControl.cfg", "expect": "violation", "invariant": "ConnectReplyWaitsForAbortAcks"},
+  {"name": "webtransport-endpoint-new-work-control", "module": "WebTransportEndpointShutdown.qnt", "config": "WebTransportEndpointNewWorkControl.cfg", "expect": "violation", "invariant": "NoNewWorkAfterEnd"},
+  {"name": "webtransport-connect-admission-draft16", "module": "WebTransportConnectAdmission.qnt", "config": "WebTransportConnectAdmissionDraft16.cfg", "expect": "pass"},
+  {"name": "webtransport-excess-connect-source-review", "module": "WebTransportConnectAdmission.qnt", "config": "WebTransportConnectAdmissionSourceReview.cfg", "expect": "violation", "invariant": "ExcessConnectReset"},
+  {"name": "webtransport-first-session-source-isolation", "module": "WebTransportConnectAdmission.qnt", "config": "WebTransportConnectAdmissionSourceIsolation.cfg", "expect": "pass"}
 ]

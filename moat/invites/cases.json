@@ -24,5 +24,32 @@
     "config": "InvitePrecheckOnlyControl.cfg",
     "expect": "violation",
     "invariant": "InviteUseLimitRespected"
+  },
+  {
+    "name": "InviteOutcomeGuard",
+    "module": "InviteRedemption.qnt",
+    "config": "InviteOutcomeGuard.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "InviteFalseJoinSource",
+    "module": "InviteRedemption.qnt",
+    "config": "InviteFalseJoinSource.cfg",
+    "expect": "violation",
+    "invariant": "JoinedReportsInsert"
+  },
+  {
+    "name": "InviteExhaustedReplySource",
+    "module": "InviteRedemption.qnt",
+    "config": "InviteExhaustedReplySource.cfg",
+    "expect": "violation",
+    "invariant": "ExhaustionHasDistinctReply"
+  },
+  {
+    "name": "InviteExpiredBeforeLockSource",
+    "module": "InviteRedemption.qnt",
+    "config": "InviteExpiredBeforeLockSource.cfg",
+    "expect": "violation",
+    "invariant": "JoinedWhileInviteLive"
   }
 ]

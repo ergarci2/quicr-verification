@@ -12,5 +12,10 @@
   {"name": "goaway-deadline-session-timer", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineSessionTimer.cfg", "expect": "pass"},
   {"name": "goaway-deadline-request-timer", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineRequestTimer.cfg", "expect": "pass"},
   {"name": "goaway-deadline-no-deadline", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineNoDeadline.cfg", "expect": "pass"},
-  {"name": "goaway-deadline-unowned-timer-probe", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineUnownedTimerProbe.cfg", "expect": "violation", "invariant": "DeadlineClosesOutstanding"}
+  {"name": "goaway-deadline-unowned-timer-probe", "module": "GoawayDeadline.qnt", "config": "GoawayDeadlineUnownedTimerProbe.cfg", "expect": "violation", "invariant": "DeadlineClosesOutstanding"},
+  {"name": "goaway-queued-at-cutoff-source-probe", "module": "GoawayAdmission.qnt", "config": "GoawayQueuedAtCutoffSourceProbe.cfg", "expect": "violation", "invariant": "QueuedAtCutoffRejected"},
+  {"name": "goaway-missing-received-cutoff-source-probe", "module": "GoawayAdmission.qnt", "config": "GoawayMissingReceivedCutoffSourceProbe.cfg", "expect": "violation", "invariant": "ControlReceiptRequiresCutoff"},
+  {"name": "goaway-repeat-on-same-stream-source", "module": "GoawayAdmission.qnt", "config": "GoawayRepeatedSameStreamSource.cfg", "expect": "pass"},
+  {"name": "goaway-repeat-on-same-stream-control", "module": "GoawayAdmission.qnt", "config": "GoawayRepeatedSameStreamControl.cfg", "expect": "violation", "invariant": "RepeatedScopeCloses"},
+  {"name": "goaway-wire-admission-guarded", "module": "GoawayAdmission.qnt", "config": "GoawayWireAdmissionGuarded.cfg", "expect": "pass"}
 ]
