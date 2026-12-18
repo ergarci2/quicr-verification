@@ -31,17 +31,15 @@ module RequestReply {
   }
   assume ValidAssumptions = Assumptions
 
-  var streamOpen: bool
   var phase: RequestPhase
   var reply: Reply
-  var registered: bool
+  var requestLive: bool
 
   var controlFinAttempted: bool
 
   action init = all {
     phase' = Idle,
-    registered' = false,
-    streamOpen' = false,
+    requestLive' = false,
     reply' = NoReply,
     controlFinAttempted' = false
   }
@@ -51,36 +49,32 @@ module RequestReply {
   action ReceiveRequest = all {
     phase == Idle,
     phase' = Pending,
-    registered' = true,
-    streamOpen' = true,
+    requestLive' = true,
     reply' = reply,
     controlFinAttempted' = controlFinAttempted
   }
 
-  // Ordinary request closure removes the record and its stream association.
-  // Migration can retain the old record until the replacement settles.
+  // Ordinary closure removes the request and closes its stream together.
   action CloseRequestStream = all {
-    phase != Idle and registered,
-    registered' = false,
-    streamOpen' = false,
+    phase != Idle and requestLive,
+    requestLive' = false,
     phase' = phase,
     reply' = reply,
     controlFinAttempted' = controlFinAttempted
   }
 
   // Record liveness at resolution so later closure cannot hide a missing reply.
-  val ResolutionPhase = if (registered and streamOpen) ResolvedLive else ResolvedAfterClose
+  val ResolutionPhase = if (requestLive) ResolvedLive else ResolvedAfterClose
 
   // Deferred replies check the stream's live request before sending on it.
   // The drop control skips the successful reply.
   action ResolveSuccess = all {
     phase == Pending and Outcome == Success,
     phase' = ResolutionPhase,
-    reply' = if (registered and not(DropSuccessReply))
-      SentReply({ kind: Ok, target: RequestStream, live: registered, open: streamOpen })
+    reply' = if (requestLive and not(DropSuccessReply))
+      SentReply({ kind: Ok, target: RequestStream, live: requestLive, open: requestLive })
     else NoReply,
-    registered' = registered,
-    streamOpen' = streamOpen,
+    requestLive' = requestLive,
     controlFinAttempted' = controlFinAttempted
   }
 
@@ -91,19 +85,18 @@ module RequestReply {
   action ResolveError = all {
     phase == Pending and Outcome == Failure,
     {
-      val emit = registered or not(GuardLateErrors)
-      val usesControl = emit and Kind == Subscribe and not(registered)
+      val emit = requestLive or not(GuardLateErrors)
+      val usesControl = emit and Kind == Subscribe and not(requestLive)
       val target = if (usesControl) ControlStream else RequestStream
       all {
         reply' = if (emit)
-          SentReply({ kind: Error, target: target, live: registered, open: usesControl or streamOpen })
+          SentReply({ kind: Error, target: target, live: requestLive, open: usesControl or requestLive })
         else NoReply,
         controlFinAttempted' = usesControl
       }
     },
     phase' = ResolutionPhase,
-    registered' = registered,
-    streamOpen' = streamOpen
+    requestLive' = requestLive
   }
 
   action step = any {
@@ -114,7 +107,7 @@ module RequestReply {
   }
 
   val TypeOK = and {
-    registered.in(Bool) and streamOpen.in(Bool),
+    requestLive.in(Bool),
     controlFinAttempted.in(Bool)
   }
 

@@ -5,6 +5,8 @@ module FetchDelivery {
   const ReleaseOnCancel: bool
   const ReverseObjects: bool
 
+  type Phase = Waiting | Accepted | FinSent | Cancelled | Reset
+
   // Each group has three objects. The requested range crosses a group boundary.
   pure val Available = 0.to(5)
   pure val Requested = 1.to(4)
@@ -23,20 +25,20 @@ module FetchDelivery {
     else if (Descending) Group(previous) < Group(current) else Group(previous) > Group(current)
 
   var state: {
-    phase: str, requestLive: bool, dataLive: bool, sent: Set[int], arrived: Set[int],
-    delivered: Set[int], fin: bool, premature: bool, orderBad: bool, last: int
+    phase: Phase, requestLive: bool, dataLive: bool, sent: Set[int], arrived: Set[int],
+    delivered: Set[int], premature: bool, orderBad: bool, last: int
   }
 
   action init = state' = {
-    phase: "waiting", requestLive: true, dataLive: true, sent: Set(), arrived: Set(),
-    delivered: Set(), fin: false, premature: false, orderBad: false, last: -1
+    phase: Waiting, requestLive: true, dataLive: true, sent: Set(), arrived: Set(),
+    delivered: Set(), premature: false, orderBad: false, last: -1
   }
 
   action Send(id) = {
     val allowed = if (CheckRange) Requested else Available
     val remaining = allowed.exclude(state.sent)
     all {
-      state.dataLive, state.phase.in(Set("waiting", "ok")), not(state.fin),
+      state.dataLive, state.phase.in(Set(Waiting, Accepted)),
       id.in(remaining), First(id, remaining),
       state' = { ...state, sent: state.sent.union(Set(id)) }
     }
@@ -48,35 +50,35 @@ module FetchDelivery {
   }
 
   action Accept = all {
-    state.phase == "waiting",
-    state' = { ...state, phase: "ok" }
+    state.phase == Waiting,
+    state' = { ...state, phase: Accepted }
   }
 
   action Deliver(id) = all {
-    state.dataLive, state.phase == "ok" or (not(WaitForOk) and state.phase == "waiting"),
+    state.dataLive, state.phase == Accepted or (not(WaitForOk) and state.phase == Waiting),
     id.in(state.arrived.exclude(state.delivered)), First(id, state.arrived.exclude(state.delivered)),
     state' = { ...state, last: id, delivered: state.delivered.union(Set(id)),
-      premature: state.premature or state.phase != "ok",
+      premature: state.premature or state.phase != Accepted,
       orderBad: state.orderBad or (state.last != -1 and OutOfOrder(state.last, id)) }
   }
 
   val ReleasedOwnership = { ...state, requestLive: false, dataLive: false }
 
   action Finish = all {
-    state.phase == "ok", state.sent == Requested, state.arrived == state.sent,
-    state.delivered == state.arrived, not(state.fin),
-    state' = { ...ReleasedOwnership, fin: true, phase: "done" }
+    state.phase == Accepted, state.sent == Requested, state.arrived == state.sent,
+    state.delivered == state.arrived,
+    state' = { ...ReleasedOwnership, phase: FinSent }
   }
 
   action Cancel = all {
-    state.phase.in(Set("waiting", "ok")),
-    state' = { ...state, phase: "cancelled", requestLive: false,
+    state.phase.in(Set(Waiting, Accepted)),
+    state' = { ...state, phase: Cancelled, requestLive: false,
       dataLive: state.dataLive and not(ReleaseOnCancel) }
   }
 
   action ReceiveReset = all {
-    state.phase.in(Set("waiting", "ok")),
-    state' = { ...ReleasedOwnership, phase: "reset" }
+    state.phase.in(Set(Waiting, Accepted)),
+    state' = { ...ReleasedOwnership, phase: Reset }
   }
 
   action step = any {
@@ -91,13 +93,13 @@ module FetchDelivery {
   // This callback policy is separate from the wire rule, which permits early data.
   val NoCallbackBeforeFetchOk = not(state.premature)
   val DeliveryOrder = not(state.orderBad)
-  val CancelReleasesFetch = state.phase.in(Set("cancelled", "reset")) implies
+  val CancelReleasesFetch = state.phase.in(Set(Cancelled, Reset)) implies
     (not(state.requestLive) and not(state.dataLive))
-  val FinAfterAllObjects = state.fin implies state.delivered == Requested
+  val FinAfterAllObjects = state.phase == FinSent implies state.delivered == Requested
 
   temporal FairSpecFairness = and {
     Accept.weakFair(state), Finish.weakFair(state),
     Available.forall(id => Send(id).weakFair(state) and Receive(id).weakFair(state) and Deliver(id).weakFair(state))
   }
-  temporal AcceptedFetchCompletes = leadsTo(state.phase == "ok", state.phase.in(Set("cancelled", "reset", "done")))
+  temporal AcceptedFetchCompletes = leadsTo(state.phase == Accepted, state.phase.in(Set(Cancelled, Reset, FinSent)))
 }

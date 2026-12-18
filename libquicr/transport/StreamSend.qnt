@@ -16,19 +16,17 @@ module StreamSend {
   pure val Objects = Set(1, 2)
 
   var state: {
-    queue: List[int], enqueued: Set[int], enqueueOrder: List[int], finAfter: Set[int],
-    current: Cursor, copied: int -> int, retired: Set[int], retireOrder: List[int],
+    queue: List[int], enqueueOrder: List[int], finAfter: Set[int],
+    current: Cursor, copied: int -> int, retireOrder: List[int],
     markPending: bool, wakePending: bool, active: bool, closeOnEmpty: bool, closed: bool
   }
 
   action init = state' = {
     queue: [],
-    enqueued: Set(),
     enqueueOrder: [],
     finAfter: Set(),
     current: Idle,
     copied: Objects.mapBy(id => 0),
-    retired: Set(),
     retireOrder: [],
     markPending: false,
     wakePending: false,
@@ -37,13 +35,17 @@ module StreamSend {
     closed: false
   }
 
+  val Enqueued = lists::elements(state.enqueueOrder)
+
+  val Retired = lists::elements(state.retireOrder)
+
   // Enqueue tests whether both the queue and current TX object are empty while
   // holding tx_mutex. The application thread then queues a mark for the network
   // thread. A new mark wakes that thread when its mark queue was empty.
   action Enqueue(id, finish) = {
     val needsMark = not(hasSendWork(state.queue, state.current))
     all {
-      id.in(Objects.exclude(state.enqueued)),
+      id.in(Objects.exclude(Enqueued)),
       finish.in(Bool),
       not(state.closed),
       state' = {
@@ -51,7 +53,6 @@ module StreamSend {
         markPending: (state.markPending or needsMark),
         wakePending: (state.wakePending or needsMark and not(state.markPending)),
         queue: state.queue.append(id),
-        enqueued: state.enqueued.union(Set(id)),
         enqueueOrder: state.enqueueOrder.append(id),
         finAfter: (if (finish) state.finAfter.union(Set(id)) else state.finAfter)
       }
@@ -85,7 +86,6 @@ module StreamSend {
         queue: afterQueue,
         current: afterCurrent,
         copied: state.copied.set(id, state.copied.get(id) + written.bytes),
-        retired: (if (shouldRetire) state.retired.union(Set(id)) else state.retired),
         retireOrder: (if (shouldRetire) state.retireOrder.append(id) else state.retireOrder),
         closeOnEmpty: wantsFin,
         closed: (wantsFin and not(workRemains)),
@@ -111,7 +111,6 @@ module StreamSend {
         ...state,
         current: written.cursor,
         copied: state.copied.set(progress.id, state.copied.get(progress.id) + written.bytes),
-        retired: (if (complete) state.retired.union(Set(progress.id)) else state.retired),
         retireOrder: (if (complete) state.retireOrder.append(progress.id) else state.retireOrder),
         closed: (complete and state.closeOnEmpty and state.queue == []),
         active: hasSendWork(state.queue, written.cursor)
@@ -167,8 +166,7 @@ module StreamSend {
 
   val TypeOK = and {
     state.queue.indices().forall(i => state.queue[i].in(Objects)),
-    state.enqueued.subseteq(Objects),
-    state.enqueueOrder.indices().forall(i => state.enqueueOrder[i].in(Objects)),
+    Enqueued.subseteq(Objects),
     state.finAfter.subseteq(Objects),
     match state.current {
       | Idle => true
@@ -178,8 +176,7 @@ module StreamSend {
       state.copied.keys() == Objects,
       Objects.forall(i => state.copied.get(i).in(0.to(ObjectBytes)))
     },
-    state.retired.subseteq(Objects),
-    state.retireOrder.indices().forall(i => state.retireOrder[i].in(Objects)),
+    Retired.subseteq(Objects),
     state.markPending.in(Bool),
     state.wakePending.in(Bool),
     state.active.in(Bool),
@@ -187,7 +184,7 @@ module StreamSend {
     state.closed.in(Bool)
   }
 
-  val NoPrematureRetirement = state.retired.forall(id => state.copied.get(id) == ObjectBytes)
+  val NoPrematureRetirement = Retired.forall(id => state.copied.get(id) == ObjectBytes)
 
   val NoStrandedWork = not(state.closed) and (state.queue != [] or state.current != Idle) implies state.active or state.markPending
 
@@ -197,7 +194,7 @@ module StreamSend {
 
   val RetirementPreservesOrder = lists::hasPrefix(state.enqueueOrder, state.retireOrder)
 
-  val NoForeignRetirement = state.retired.subseteq(state.enqueued)
+  val NoForeignRetirement = Retired.subseteq(Enqueued)
 
-  temporal EveryEnqueuedEventuallyResolves = Objects.forall(id => always(id.in(state.enqueued) implies eventually(id.in(state.retired) or state.closed)))
+  temporal EveryEnqueuedEventuallyResolves = Objects.forall(id => always(id.in(Enqueued) implies eventually(id.in(Retired) or state.closed)))
 }

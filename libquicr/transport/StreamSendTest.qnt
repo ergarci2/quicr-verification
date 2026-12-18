@@ -5,7 +5,7 @@ module StreamSendTest {
     .then(send::Enqueue(1, fin))
     .then(send::ProcessMark)
     .then(send::Prepare(2))
-    .expect(send::state.copied.get(1) == 2 and 1.in(send::state.retired) and not(send::state.active))
+    .expect(send::state.copied.get(1) == 2 and 1.in(send::Retired) and not(send::state.active))
 
   run singleWriteRetiresObjectTest = SendOnlyObject(false)
     .expect(not(send::state.closed))

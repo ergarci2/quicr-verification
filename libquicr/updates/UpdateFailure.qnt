@@ -15,56 +15,50 @@ module UpdateFailure {
   }
   assume ValidAssumptions = Assumptions
 
-  var wire: List[WireEvent]
-  var queued: List[WireEvent]
-  var phase: FailurePhase
-  var streamClosed: bool
+  var state: { phase: FailurePhase, queued: List[WireEvent], wire: List[WireEvent], streamClosed: bool }
 
-  val stateVars = (phase, queued, wire, streamClosed)
-
-  action init = all {
-    phase' = Pending,
-    queued' = [],
-    wire' = [],
-    streamClosed' = false
+  action init = state' = {
+    phase: Pending,
+    queued: [],
+    wire: [],
+    streamClosed: false
   }
 
   action RejectUpdate = all {
     Path == ClientPublish,
-    phase == Pending,
-    phase' = Rejected,
-    queued' = queued,
-    wire' = wire,
-    streamClosed' = streamClosed
+    state.phase == Pending,
+    state' = { ...state, phase: Rejected }
   }
 
   // The source enqueues REQUEST_ERROR with the close flag. The repair control
   // attaches FIN to PUBLISH_DONE, which is the final message on this stream.
   action EnqueueClientError = all {
-    phase == Rejected,
-    phase' = Queued,
-    queued' = (if (ClientTermination == ErrorFin) [ErrorReply, Fin] else if (ClientTermination == ErrorDoneFin) [ErrorReply, UpdateFailedDone, Fin] else [UpdateFailedDone, ErrorReply, Fin]),
-    wire' = wire,
-    streamClosed' = streamClosed
+    state.phase == Rejected,
+    state' = { ...state,
+      phase: Queued,
+      queued: match ClientTermination {
+        | ErrorFin => [ErrorReply, Fin]
+        | ErrorDoneFin => [ErrorReply, UpdateFailedDone, Fin]
+        | DoneErrorFin => [UpdateFailedDone, ErrorReply, Fin]
+      }
+    }
   }
 
   action EnqueueUnknownError = all {
     Path == ServerUnknown,
-    phase == Pending,
-    phase' = Queued,
-    queued' = [ErrorReply],
-    wire' = wire,
-    streamClosed' = streamClosed
+    state.phase == Pending,
+    state' = { ...state, phase: Queued, queued: [ErrorReply] }
   }
 
   action WriteQueued(fin: bool): bool = all {
-    not(streamClosed),
-    queued != [],
-    (queued.head() == Fin) == fin,
-    queued' = queued.tail(),
-    streamClosed' = fin,
-    wire' = if (fin) wire else wire.append(queued.head()),
-    phase' = phase
+    not(state.streamClosed),
+    state.queued != [],
+    (state.queued.head() == Fin) == fin,
+    state' = { ...state,
+      queued: state.queued.tail(),
+      streamClosed: fin,
+      wire: if (fin) state.wire else state.wire.append(state.queued.head())
+    }
   }
 
   action WriteMessage = WriteQueued(false)
@@ -80,33 +74,31 @@ module UpdateFailure {
   }
 
   temporal SpecFairness = and {
-    RejectUpdate.weakFair(stateVars),
-    EnqueueClientError.weakFair(stateVars),
-    EnqueueUnknownError.weakFair(stateVars),
-    WriteMessage.weakFair(stateVars),
-    WriteFin.weakFair(stateVars)
+    RejectUpdate.weakFair(state),
+    EnqueueClientError.weakFair(state),
+    EnqueueUnknownError.weakFair(state),
+    WriteMessage.weakFair(state),
+    WriteFin.weakFair(state)
   }
 
   val TypeOK = and {
-    wire.indices().forall(i => wire[i].in(Set(ErrorReply, UpdateFailedDone))),
-    streamClosed.in(Bool)
+    state.wire.indices().forall(i => state.wire[i].in(Set(ErrorReply, UpdateFailedDone))),
+    state.streamClosed.in(Bool)
   }
 
-  val Finished = phase == Queued and queued == []
+  val Finished = state.phase == Queued and state.queued == []
 
   val OneErrorResponse = {
-    val n = wire.select(event => event == ErrorReply).length()
+    val n = state.wire.select(event => event == ErrorReply).length()
     n <= 1 and (Finished implies n == 1)
   }
 
   val UnknownRequestKeepsStreamOpen = Path == ServerUnknown implies and {
-    and {
-      not(streamClosed)
-    },
-    Finished implies wire == [ErrorReply]
+    not(state.streamClosed),
+    Finished implies state.wire == [ErrorReply]
   }
 
-  val FailedUpdateHasPublishDone = Path == ClientPublish and streamClosed implies wire == [ErrorReply, UpdateFailedDone]
+  val FailedUpdateHasPublishDone = Path == ClientPublish and state.streamClosed implies state.wire == [ErrorReply, UpdateFailedDone]
 
-  temporal EventuallyFinished = eventually(Finished and (Path == ClientPublish implies streamClosed))
+  temporal EventuallyFinished = eventually(Finished and (Path == ClientPublish implies state.streamClosed))
 }

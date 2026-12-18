@@ -14,7 +14,7 @@ Bounded Quint models and TLC cases for the Quicr projects.
 
 ## Run the suite
 
-Use npm, uv, Java, and Python 3.14 or newer. The runner checks Quint and the Apalache bundle that supplies TLC against the [toolchain lock](toolchain-lock.json).
+Use npm, uv, and Java. The project supports Python 3.14 or newer, and uv selects the version in [`.python-version`](.python-version). The runner checks Quint and the Apalache bundle that supplies TLC against the [toolchain lock](toolchain-lock.json).
 
 ```sh
 npm install --prefix .local/quint @informalsystems/quint@0.35.0

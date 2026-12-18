@@ -1,21 +1,19 @@
 module CreateStreamTimeout {
   type CallState = Idle | Waiting | Failed | Returned
+  type WorkState = NoWork | Queued | Registered
+  type TimeoutPolicy = NoTimeout | KeepQueued | CancelQueued
 
-  const AllowTimeout: bool
-  const CancelQueuedOnTimeout: bool
-
-  pure val Assumptions = AllowTimeout.in(Bool) and CancelQueuedOnTimeout.in(Bool)
+  const OnTimeout: TimeoutPolicy
+  pure val Assumptions = OnTimeout.in(Set(NoTimeout, KeepQueued, CancelQueued))
   assume ValidAssumptions = Assumptions
 
   var owned: bool
-  var queued: bool
+  var work: WorkState
   var call: CallState
-  var registered: bool
 
   action init = all {
     call' = Idle,
-    queued' = false,
-    registered' = false,
+    work' = NoWork,
     owned' = false
   }
 
@@ -23,27 +21,24 @@ module CreateStreamTimeout {
   action Start = all {
     call == Idle,
     call' = Waiting,
-    queued' = true,
-    registered' = registered,
+    work' = Queued,
     owned' = owned
   }
 
   // The condition-variable wait may expire before the network thread runs.
   action Timeout = all {
-    AllowTimeout,
+    OnTimeout != NoTimeout,
     call == Waiting,
-    not(registered),
+    work == Queued,
     call' = Failed,
-    queued' = (if (CancelQueuedOnTimeout) false else queued),
-    registered' = registered,
+    work' = if (OnTimeout == CancelQueued) NoWork else Queued,
     owned' = owned
   }
 
   // PqRunner invokes the closure, which inserts the stream in the connection.
   action RunQueued = all {
-    queued,
-    queued' = false,
-    registered' = true,
+    work == Queued,
+    work' = Registered,
     call' = call,
     owned' = owned
   }
@@ -51,11 +46,10 @@ module CreateStreamTimeout {
   // The caller receives the stream only if it has not already thrown.
   action Return = all {
     call == Waiting,
-    registered,
+    work == Registered,
     call' = Returned,
     owned' = true,
-    queued' = queued,
-    registered' = registered
+    work' = work
   }
 
   action step = any {
@@ -66,18 +60,17 @@ module CreateStreamTimeout {
   }
 
   val TypeOK = and {
-    queued.in(Bool),
-    registered.in(Bool),
+    work.in(Set(NoWork, Queued, Registered)),
     owned.in(Bool)
   }
 
-  val NoFalseReturn = call == Returned implies registered and owned
+  val NoFalseReturn = call == Returned implies work == Registered and owned
 
   // A registered stream must either still be awaited or have reached its caller.
-  val NoOrphanedStream = registered implies call == Waiting or call == Returned and owned
+  val NoOrphanedStream = work == Registered implies call == Waiting or (call == Returned and owned)
 
   // A failed caller can leave a closure for the runner to drain.
-  val Terminal = call.in(Set(Failed, Returned)) and not(queued)
+  val Terminal = call.in(Set(Failed, Returned)) and work != Queued
   temporal NoUnexpectedDeadlock = always(Terminal or enabled(step))
 
   // A counterexample witnesses a successful return through step.

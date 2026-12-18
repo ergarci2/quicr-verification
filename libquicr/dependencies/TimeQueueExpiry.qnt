@@ -2,6 +2,7 @@ module TimeQueueExpiry {
   import ExpiryRing as ring from "../../common/ExpiryRing"
 
   type ReadResult = NoRead | Empty | Returned
+  type Insertion = NotInserted | InsertedAt (int)
 
   // Follow one element from insertion through lazy expiry. TimeQueueOrder
   // covers successful pops and ordering between elements.
@@ -23,93 +24,80 @@ module TimeQueueExpiry {
 
   pure val Slots = ring::slots(BucketCount)
 
-  var now: int
-  var bucketIndex: int
-  var inserted: bool
-  var resident: bool
-  var anchor: int
-
-  var lastRead: ReadResult
-  var expiry: int
-  var ready: int
-  var assignedBucket: int
-
-  action init = all {
-    now' = 0,
-    anchor' = 0,
-    bucketIndex' = 0,
-    inserted' = false,
-    resident' = false,
-    expiry' = 0,
-    ready' = 0,
-    assignedBucket' = 0,
-    lastRead' = NoRead
+  var state: {
+    now: int,
+    anchor: int,
+    bucketIndex: int,
+    insertion: Insertion,
+    resident: bool,
+    assignedBucket: int,
+    lastRead: ReadResult
   }
 
-  val ElapsedBuckets = (now - anchor) / Interval
+  action init = state' = {
+    now: 0,
+    anchor: 0,
+    bucketIndex: 0,
+    insertion: NotInserted,
+    resident: false,
+    assignedBucket: 0,
+    lastRead: NoRead
+  }
 
-  val AdvancedRing = ring::advance(bucketIndex, ElapsedBuckets, BucketCount)
+  val Inserted = state.insertion != NotInserted
 
-  val AdvancedAnchor = (if (ElapsedBuckets == 0) anchor else now)
+  val Expiry = match state.insertion {
+    | NotInserted => 0
+    | InsertedAt (tick) => tick + Ttl
+  }
 
-  val AdvancedResident = resident and not(assignedBucket.in(AdvancedRing.cleared))
+  val Ready = match state.insertion {
+    | NotInserted => 0
+    | InsertedAt (tick) => tick + Delay
+  }
 
-  val CanReturn = (AdvancedResident and now >= ready) and now < expiry
+  val ElapsedBuckets = (state.now - state.anchor) / Interval
 
-  val ClearExpiredHead = inserted and now >= expiry
+  val AdvancedRing = ring::advance(state.bucketIndex, ElapsedBuckets, BucketCount)
 
-  val FrontAnchor = (if (ClearExpiredHead) now else AdvancedAnchor)
+  val AdvancedAnchor = if (ElapsedBuckets == 0) state.anchor else state.now
 
-  val FrontIndex = (if (ClearExpiredHead) 0 else AdvancedRing.index)
+  val AdvancedResident = state.resident and not(state.assignedBucket.in(AdvancedRing.cleared))
 
-  val FrontResident = (if (ClearExpiredHead) false else AdvancedResident)
+  val CanReturn = AdvancedResident and state.now >= Ready and state.now < Expiry
+
+  val ClearExpiredHead = Inserted and state.now >= Expiry
 
   action Tick = all {
-    now < MaxTime,
-    now' = now + 1,
-    lastRead' = NoRead,
-    anchor' = anchor,
-    bucketIndex' = bucketIndex,
-    inserted' = inserted,
-    resident' = resident,
-    expiry' = expiry,
-    ready' = ready,
-    assignedBucket' = assignedBucket
+    state.now < MaxTime,
+    state' = { ...state, now: state.now + 1, lastRead: NoRead }
   }
 
-  // time_queue::internal_push calls advance, rounds the expiry into the
-  // spare-bucket ring, and stores the absolute expiry and pop-wait ticks.
-  action Push = all {
-    not(inserted),
-    {
-      val expiryTick = now + Ttl
-      val ticksUntilExpiry = expiryTick - AdvancedAnchor
-      val intervalsUntilClear = ring::roundedIntervals(ticksUntilExpiry, Interval)
-      all {
-        expiry' = expiryTick,
-        assignedBucket' = ring::expirySlot(AdvancedRing.index, intervalsUntilClear, BucketCount)
+  // time_queue::internal_push advances the ring and rounds the expiry into its spare bucket.
+  action Push = {
+    val ticksUntilExpiry = state.now + Ttl - AdvancedAnchor
+    val intervalsUntilClear = ring::roundedIntervals(ticksUntilExpiry, Interval)
+    all {
+      not(Inserted),
+      state' = {
+        ...state,
+        insertion: InsertedAt(state.now),
+        assignedBucket: ring::expirySlot(AdvancedRing.index, intervalsUntilClear, BucketCount),
+        anchor: AdvancedAnchor,
+        bucketIndex: AdvancedRing.index,
+        resident: true,
+        lastRead: NoRead
       }
-    },
-    ready' = now + Delay,
-    anchor' = AdvancedAnchor,
-    bucketIndex' = AdvancedRing.index,
-    inserted' = true,
-    resident' = true,
-    lastRead' = NoRead,
-    now' = now
+    }
   }
 
   // front advances buckets, checks absolute expiry, then pop-wait time.
-  action Front = all {
-    anchor' = FrontAnchor,
-    bucketIndex' = FrontIndex,
-    resident' = FrontResident,
-    lastRead' = if (CanReturn) Returned else Empty,
-    now' = now,
-    inserted' = inserted,
-    expiry' = expiry,
-    ready' = ready,
-    assignedBucket' = assignedBucket
+  action Front = state' = {
+    ...state,
+    anchor: if (ClearExpiredHead) state.now else AdvancedAnchor,
+    bucketIndex: if (ClearExpiredHead) 0 else AdvancedRing.index,
+    resident: not(ClearExpiredHead) and AdvancedResident,
+    lastRead: if (CanReturn) Returned else Empty
   }
 
   action step = any {
@@ -119,19 +107,20 @@ module TimeQueueExpiry {
   }
 
   val TypeOK = and {
-    now.in(0.to(MaxTime)),
-    anchor.in(0.to(MaxTime)),
-    bucketIndex.in(Slots),
-    inserted.in(Bool),
-    resident.in(Bool),
-    expiry.in(0.to(MaxTime + Ttl)),
-    ready.in(0.to(MaxTime + Delay)),
-    assignedBucket.in(Slots)
+    state.now.in(0.to(MaxTime)),
+    state.anchor.in(0.to(MaxTime)),
+    state.bucketIndex.in(Slots),
+    state.assignedBucket.in(Slots),
+    match state.insertion {
+      | NotInserted => true
+      | InsertedAt (tick) => tick.in(0.to(MaxTime))
+    }
   }
 
-  val NoEarlyEviction = inserted and now < expiry implies resident
+  val NoEarlyEviction = Inserted and state.now < Expiry implies state.resident
 
-  val ReturnWithinWindow = lastRead == Returned implies ready <= now and now < expiry
+  val ReturnWithinWindow = state.lastRead == Returned implies Ready <= state.now and state.now < Expiry
 
-  val ExpiredResidencyBound = (lastRead != NoRead and inserted) and now >= expiry + Interval implies not(resident)
+  val ExpiredResidencyBound =
+    (state.lastRead != NoRead and Inserted) and state.now >= Expiry + Interval implies not(state.resident)
 }

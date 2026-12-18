@@ -1,13 +1,13 @@
 module ForwardState {
   type EndpointRole = Client | Server
   type ForwardStatus = Ok | Paused | NewGroupRequested
+  type ForwardUpdate = Keep | Pause | Resume
 
   // Two updates to the same established publication. Either can set the
   // forward state; the second can also request a new group.
   const FirstForward: bool
-  const SecondForward: bool
+  const SecondUpdate: ForwardUpdate
   const Mode: EndpointRole
-  const SecondForwardPresent: bool
 
   const PreservePause: bool
   const SecondNewGroup: bool
@@ -15,8 +15,7 @@ module ForwardState {
   pure val Assumptions = and {
     Mode.in(Set(Client, Server)),
     FirstForward.in(Bool),
-    SecondForwardPresent.in(Bool),
-    SecondForward.in(Bool),
+    SecondUpdate.in(Set(Keep, Pause, Resume)),
     SecondNewGroup.in(Bool),
     PreservePause.in(Bool)
   }
@@ -51,27 +50,25 @@ module ForwardState {
   // first changes status, then NEW_GROUP_REQUEST can overwrite it. Server mode
   // resolves omitted FORWARD from existing state, then selects status using
   // NEW_GROUP_REQUEST. PreservePause is a control for the client-mode path.
-  val SecondDesiredForward = (if (SecondForwardPresent) SecondForward else desiredForward)
+  val SecondDesiredForward = match SecondUpdate {
+    | Keep => desiredForward
+    | Pause => false
+    | Resume => true
+  }
 
-  action ApplySecond = all {
-    applied == 1,
-    applied' = 2,
-    desiredForward' = SecondDesiredForward,
-    status' = (if (Mode == Server)
-      (if (SecondForwardPresent or SecondNewGroup)
-        (if (not(SecondDesiredForward))
-          Paused
-        else
-          (if (SecondNewGroup) NewGroupRequested else Ok))
-      else
-        status)
-    else
-      (if (SecondNewGroup and (not(PreservePause) or SecondDesiredForward))
-        NewGroupRequested
-      else
-        (if (SecondForwardPresent) (if (SecondForward) Ok else Paused) else status))),
-    attempted' = attempted,
-    objectPublished' = objectPublished
+  action ApplySecond = {
+    val requestNewGroup = SecondNewGroup and (SecondDesiredForward or (Mode == Client and not(PreservePause)))
+    val keepStatus = SecondUpdate == Keep and (Mode == Client or not(SecondNewGroup))
+    all {
+      applied == 1,
+      applied' = 2,
+      desiredForward' = SecondDesiredForward,
+      status' = if (requestNewGroup) NewGroupRequested
+      else if (keepStatus) status
+      else if (SecondDesiredForward) Ok else Paused,
+      attempted' = attempted,
+      objectPublished' = objectPublished
+    }
   }
 
   // Both PublishObject paths return kPaused in that state. The

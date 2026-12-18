@@ -2,16 +2,15 @@ module UpdateReplies {
   import SetFunctions as sets from "../../common/SetFunctions"
 
   type HandlerState = Live | ClosedAt (int)
+  type ReplyMode = Immediate | DeferredCompletionOrder | DeferredRequestOrder
 
   // The update IDs are ghost labels. REQUEST_OK and REQUEST_ERROR do not carry
   // them; a peer can associate replies only by their order on the request stream.
-  const OrderedReplies: bool
+  const Mode: ReplyMode
   const AllowClose: bool
-  const DeferredReplies: bool
 
   pure val Assumptions = and {
-    DeferredReplies.in(Bool),
-    OrderedReplies.in(Bool),
+    Mode.in(Set(Immediate, DeferredCompletionOrder, DeferredRequestOrder)),
     AllowClose.in(Bool)
   }
   assume ValidAssumptions = Assumptions
@@ -35,7 +34,7 @@ module UpdateReplies {
   action Receive = all {
     state.handler == Live,
     state.received < 2,
-    DeferredReplies or state.received == state.wireReplies.length(),
+    Mode != Immediate or state.received == state.wireReplies.length(),
     state' = { ...state, received: state.received + 1 }
   }
 
@@ -46,16 +45,16 @@ module UpdateReplies {
       not(id.in(state.resolved)),
       state' = { ...state,
         resolved: state.resolved.union(Set(id)),
-        pendingWire: if (state.handler == Live and not(OrderedReplies)) state.pendingWire.append(id) else state.pendingWire }
+        pendingWire: if (state.handler == Live and Mode != DeferredRequestOrder) state.pendingWire.append(id) else state.pendingWire }
     }
   }
 
   // A guard implementation holds an early result until every preceding update
-  // has a response ready. This is a negative control, not pinned source code.
+  // has a response ready. This is the deferred request-order control.
   action FlushInOrder = {
     val nextId = state.wireReplies.length() + state.pendingWire.length() + 1
     all {
-      OrderedReplies,
+      Mode == DeferredRequestOrder,
       state.handler == Live,
       nextId <= state.received,
       nextId.in(state.resolved),

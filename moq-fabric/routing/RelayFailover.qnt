@@ -18,7 +18,6 @@ module RelayFailover {
     subscribed: bool,
     egress: Path,
     sequence: int,
-    withdrawn: bool,
     receivedWithdrawal: bool,
     lastSend: { kind: DataKind, scope: Scope, egress: Path }
   }
@@ -32,7 +31,6 @@ module RelayFailover {
     subscribed: true,
     egress: Direct,
     sequence: AdvertisedSequence,
-    withdrawn: false,
     receivedWithdrawal: false,
     lastSend: { kind: Datagram, scope: SubscribedScope, egress: NoPath }
   }
@@ -57,18 +55,18 @@ module RelayFailover {
   action ReceiveWithdrawal = all {
     state.subscribed and seq::Newer(WithdrawnSequence, state.sequence),
     state' = { ...state, subscribed: false, egress: NoPath, sequence: WithdrawnSequence,
-      withdrawn: true, receivedWithdrawal: true }
+      receivedWithdrawal: true }
   }
 
   action ReplaySubscribe = {
     // A route-loss purge keeps the advertisement resumable while its sequence is retained.
-    val resume = AdvertisedSequence == state.sequence and not(state.withdrawn) and not(state.subscribed)
+    val resume = AdvertisedSequence == state.sequence and not(state.subscribed)
     val accept = not(CheckSequence) or seq::Newer(AdvertisedSequence, state.sequence) or resume
     all {
       state.available != Set(),
       state' = (if (accept) {
         ...state, subscribed: true, egress: BestPath(state.available),
-        sequence: AdvertisedSequence, withdrawn: false
+        sequence: AdvertisedSequence
       } else state)
     }
   }

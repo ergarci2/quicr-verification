@@ -1,7 +1,7 @@
 {
   "quint": {
     "version": "0.35.0",
-    "apalache_version": "0.62.4",
-    "apalache_jar_sha256": "e5223915507b65cc5f1638bd037ede60f8a4fc1644aff46355779f9b05df9262"
+    "apalache_version": "0.63.0",
+    "apalache_jar_sha256": "f2d43f2e279a657be50b2ecec3a013ba2915266008a2562b38412c3269347dc9"
   }
 }

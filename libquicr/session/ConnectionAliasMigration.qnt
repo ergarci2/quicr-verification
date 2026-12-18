@@ -1,6 +1,7 @@
 module ConnectionAliasMigration {
   type MigrationPhase = OnOldConnection | Migrated | Registered | ReceivedOldHeader | Done
   type Route = NoHandler | MigratedHandler | SecondHandler
+  type AliasKey = Global (int) | Scoped ((int, int))
 
   // One subscriber migrates from connection 1 to connection 2. A second
   // subscriber then uses the old numeric alias on connection 2. Late data
@@ -11,28 +12,24 @@ module ConnectionAliasMigration {
   assume ValidAssumptions = Assumptions
 
   pure val OldConnection = 1
-
   pure val NewConnection = 2
-
   pure val OldAlias = 11
-
   pure val NewAlias = 12
 
-  pure val Aliases = Set(OldAlias, NewAlias)
+  pure def Key(connection: int, alias: int): AliasKey =
+    if (ConnectionScoped) Scoped((connection, alias)) else Global(alias)
 
-  pure val Keys = Set([OldConnection, OldAlias], [NewConnection, OldAlias], [NewConnection, NewAlias])
+  pure val Keys = Set(Key(OldConnection, OldAlias), Key(NewConnection, OldAlias), Key(NewConnection, NewAlias))
 
   var state: {
     lastRecipient: Route,
-    globalOwner: int -> Route,
-    scopedOwner: List[int] -> Route,
+    owners: AliasKey -> Route,
     phase: MigrationPhase,
   }
 
   action init = state' = {
     phase: OnOldConnection,
-    scopedOwner: Keys.mapBy(k => (if (k == [OldConnection, OldAlias]) MigratedHandler else NoHandler)),
-    globalOwner: Aliases.mapBy(a => (if (a == OldAlias) MigratedHandler else NoHandler)),
+    owners: Keys.mapBy(key => if (key == Key(OldConnection, OldAlias)) MigratedHandler else NoHandler),
     lastRecipient: NoHandler,
   }
 
@@ -43,8 +40,9 @@ module ConnectionAliasMigration {
     state' = {
       ...state,
       phase: Migrated,
-      scopedOwner: state.scopedOwner.set([OldConnection, OldAlias], NoHandler).set([NewConnection, NewAlias], MigratedHandler),
-      globalOwner: state.globalOwner.set(OldAlias, NoHandler).set(NewAlias, MigratedHandler),
+      owners: state.owners
+      .set(Key(OldConnection, OldAlias), NoHandler)
+      .set(Key(NewConnection, NewAlias), MigratedHandler),
     },
   }
 
@@ -54,13 +52,11 @@ module ConnectionAliasMigration {
     state' = {
       ...state,
       phase: Registered,
-      scopedOwner: state.scopedOwner.set([NewConnection, OldAlias], SecondHandler),
-      globalOwner: state.globalOwner.set(OldAlias, SecondHandler),
+      owners: state.owners.set(Key(NewConnection, OldAlias), SecondHandler),
     },
   }
 
-  def Lookup(connection: int, alias: int): Route =
-    if (ConnectionScoped) state.scopedOwner.get([connection, alias]) else state.globalOwner.get(alias)
+  def Lookup(connection: int, alias: int): Route = state.owners.get(Key(connection, alias))
 
   action ReceiveLateOld = all {
     state.phase == Registered,
@@ -94,10 +90,7 @@ module ConnectionAliasMigration {
     ReceiveCurrent.weakFair(state)
   }
 
-  val TypeOK = and {
-    state.scopedOwner.keys() == Keys,
-    state.globalOwner.keys() == Aliases
-  }
+  val TypeOK = state.owners.keys() == Keys
 
   val ReceivedHeader = state.phase == ReceivedOldHeader or state.phase == Done
 
