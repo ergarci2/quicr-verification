@@ -248,7 +248,7 @@ def run_named_tests(manifests: list[Path], args: RunnerArgs) -> bool:
                     [
                         args.quint,
                         "test",
-                        "--backend=typescript",
+                        "--backend=rust",
                         "--match",
                         f"^(?:{alternatives})$",
                         str(module),

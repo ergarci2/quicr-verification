@@ -14,20 +14,18 @@ Bounded Quint models and TLC cases for the Quicr projects.
 
 ## Run the suite
 
-Use npm, uv, and Java. The project supports Python 3.14 or newer, and uv selects the version in [`.python-version`](.python-version). The runner checks Quint and the Apalache bundle that supplies TLC against the [toolchain lock](toolchain-lock.json).
+Use `just`, Node.js with npm, uv, and Java 21 or newer on your `PATH`. uv selects the Python version in [`.python-version`](.python-version). The runner supports Python 3.14 or newer.
 
 ```sh
 npm install --prefix .local/quint @informalsystems/quint@0.35.0
-uv run --locked --no-dev python run.py --quint .local/quint/node_modules/.bin/quint
+just verify
+just check
 ```
 
-Use `--project libquicr` or `--component lifecycle` to run a subset. Quint downloads the pinned Apalache bundle on first use. Test logs go to `results/quint/`.
+`just verify` runs the named Quint tests with the Rust evaluator and checks the models with TLC. For model checking, Quint uses Apalache to compile the models to TLA+, and the runner invokes TLC to check them. Both Apalache and TLC run on Java.
 
-## Check the runner
+Quint downloads the Rust evaluator and the Apalache bundle that includes TLC on first use. The [toolchain lock](toolchain-lock.json) records the Quint and Apalache versions and the JAR checksum.
 
-```sh
-uv run --locked python -m unittest
-uv run --locked ruff format --check
-uv run --locked ruff check
-uv run --locked pyrefly check
-```
+Use `just verify --project libquicr` or `just verify --component lifecycle` to run a subset. Test logs go to `results/quint/`.
+
+`just check` runs the Python unit tests, Ruff formatting and lint checks, and strict Pyrefly.

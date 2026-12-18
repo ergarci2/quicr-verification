@@ -96,7 +96,7 @@ class NamedTestManifestTest(unittest.TestCase):
                 [
                     "quint",
                     "test",
-                    "--backend=typescript",
+                    "--backend=rust",
                     "--match",
                     "^(?:firstTest|secondTest)$",
                     str(module),
